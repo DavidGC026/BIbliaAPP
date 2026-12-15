@@ -32,7 +32,7 @@ function syncOfflineFile(name) {
   );
 }
 
-const bibleFiles = ["bibleUrl.ts", "useBibleSearch.ts", "verseFragments.ts", "offline/bibleStore.ts", "offline/verseRepair.ts"];
+const bibleFiles = ["bibleUrl.ts", "useBibleSearch.ts", "useRepairedVerses.ts", "offline/verseUpdates.ts", "verseFragments.ts", "offline/bibleStore.ts", "offline/verseRepair.ts"];
 if (process.argv.includes("--bible-only")) {
   bibleFiles.forEach(syncOfflineFile);
   process.exit(0);

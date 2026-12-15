@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { repoGetVerses } from "@/lib/repo";
+import { useRepairedVerses } from "@/lib/useRepairedVerses";
 import type { Verse } from "@/lib/types";
 
 type ChapterRequest = { bibleId: number; bookId: number; chapter: number };
@@ -60,8 +61,9 @@ export function useChapterVerses(
   }, [request]);
 
   const current = request && result?.request === request ? result : null;
+  const verses = useRepairedVerses(bibleId, current?.verses ?? EMPTY_VERSES);
   return {
-    verses: current?.verses ?? EMPTY_VERSES,
+    verses,
     loading: request !== null && current === null,
     error: current?.error ?? null,
     reload,

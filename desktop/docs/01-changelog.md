@@ -4,6 +4,11 @@ Registro cronológico de cambios en `desktop/`. Lo más reciente arriba.
 
 ---
 
+## 2026-12-15 — 0.4.3
+
+- Al recuperar la conexión, el lector actualiza el pasaje abierto en cuanto se guarda la reparación en SQLite. Se mantienen la selección y los datos personales.
+- Las pruebas cubren una lectura que termina tarde, el cambio de edición y una reparación interrumpida.
+
 ## 2026-12-15 — 0.4.2
 
 - Se reúnen los fragmentos de una referencia al leer, copiar, buscar y descargar. Al volver a tener red se corrigen las copias anteriores permitidas sin volver a descargar la edición.

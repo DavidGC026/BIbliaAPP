@@ -110,10 +110,11 @@ Una interrupción conserva la copia, la cola y los datos personales.
 
 Ver [contrato, fuentes y pruebas](../docs/integridad-versiculos.md).
 Para comprobar una actualización, abrir Juan 12:36 en RVR1960 con una
-descarga anterior y una nota pendiente. Reconectar, cerrar y volver a abrir
-la app sin red. Debe aparecer una sola vez el número 36 con las dos partes,
-la nota y el favorito. Copiar la selección y buscar una frase de la primera
-parte.
+descarga anterior y una nota pendiente. Seleccionar el versículo y reconectar
+sin salir del lector. Comprobar que aparecen las dos partes de inmediato y
+que la selección sigue activa. Copiarla y buscar una frase de la primera
+parte. Cerrar y volver a abrir la app sin red. Debe aparecer una sola vez el
+número 36 con las dos partes, la nota y el favorito.
 
 Descargas usa el mismo catálogo que el lector y consulta el número de
 versículos en SQLite incluso sin internet. Si nunca se cargó el catálogo,

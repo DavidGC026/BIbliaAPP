@@ -45,6 +45,12 @@ se conserva la copia previa. La siguiente conexión o consulta lo reintenta.
 Las notas, borradores, favoritos y subrayados quedan intactos. Las vistas
 locales de favoritos consultan el texto corregido cuando está disponible.
 
+Después de confirmar los cambios en SQLite, el lector abierto recibe el
+texto reparado de su edición sin recargar el capítulo. Se conserva la
+selección. Si una lectura anterior termina más tarde, el cliente comprueba
+el libro, capítulo, número y fragmento final antes de sustituirlo. Un fallo
+de escritura no cambia el texto visible.
+
 Conviene publicar la API antes de distribuir los clientes. Las aplicaciones
 anteriores reciben el texto unido en las lecturas nuevas. Las copias ya
 guardadas requieren el cliente actualizado y una conexión para recuperar

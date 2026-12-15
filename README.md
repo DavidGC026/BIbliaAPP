@@ -6,7 +6,7 @@ Aplicación web para lectura bíblica, estudio en comunidad, grupos, oración, c
 
 ## Entrega del 15 de diciembre de 2026
 
-La web, Android 4.5.3 y escritorio 0.4.2 presentan cada referencia una sola vez, con el texto completo. Quien tenga una edición descargada solo necesita abrir la aplicación actualizada con conexión para que se verifiquen los pasajes divididos. Las notas, marcas y descargas se conservan.
+La web, Android 4.5.3 y escritorio 0.4.3 presentan cada referencia una sola vez, con el texto completo. Quien tenga una edición descargada solo necesita abrir la aplicación actualizada con conexión para que se verifiquen los pasajes divididos. Las notas, marcas y descargas se conservan.
 
 - [Integridad de los versículos y reparación de copias](docs/integridad-versiculos.md)
 - [Búsqueda, enlaces y lectura](docs/diseno-lector-biblico.md)

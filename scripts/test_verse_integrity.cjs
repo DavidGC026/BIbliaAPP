@@ -210,6 +210,7 @@ async function client(t, dir) {
     export * as store from './lib/offline/bibleStore';
     export * as repo from './lib/repo';
     export * as repair from './lib/offline/verseRepair';
+    export * as updates from './lib/offline/verseUpdates';
     export { setIsOnline } from './lib/network';
     export { ${desktop ? 'formatVerseHtml' : 'formatVerseInsertion'} as format } from './lib/verseInsert';
   `, {
@@ -331,6 +332,10 @@ for (const platform of ['mobile', 'desktop/src']) {
     const personal = () => ['favorites', 'notes', 'verse_notes', 'highlights'].map(name => sqlite.prepare('SELECT * FROM ' + name).all());
     const original = personal();
     const key = repair.verseRepairKey(149);
+    const notices = [];
+    const unsubscribe = c.updates.watchVerseRepairs(149, notice => notices.push(notice));
+    t.after(unsubscribe);
+    const priorRows = await store.getLocalVerses(149, 43, 12);
     const read = async () => (await repo.repoGetVerses(149, 43, 12)).verses[0].text;
     assert.equal(await read(), 'final B149');
     assert.deepEqual(calls, []);
@@ -351,6 +356,7 @@ for (const platform of ['mobile', 'desktop/src']) {
     assert.equal(await repair.repairCachedBible(149), false);
     assert.equal((await store.getLocalVerses(149, 43, 12))[0].text, 'final B149');
     assert.equal(await db.getMeta(key), null);
+    assert.equal(notices.length, 0, 'un rollback no se refleja en la pantalla');
     sqlite.exec('DROP TRIGGER disk_error');
     calls.length = 0;
     setIsOnline(false);
@@ -361,6 +367,12 @@ for (const platform of ['mobile', 'desktop/src']) {
       await new Promise(resolve => setTimeout(resolve, 5));
     }
     assert.equal(await db.getMeta(key), '1');
+    assert.equal(notices.length, 1, 'una única actualización para la edición abierta');
+    const after = c.updates.updateRepairedVerses(priorRows, 149, notices[0]);
+    assert.deepEqual(after.map(v => v.text), ['inicio final B149', 'sin cambios']);
+    assert.equal(after[1], priorRows[1], 'mantiene las referencias que no cambiaron');
+    assert.equal(c.updates.updateRepairedVerses(priorRows, 127, notices[0]), priorRows);
+    assert.equal(c.updates.updateRepairedVerses(after, 149, notices[0]), after);
     assert.equal(await store.getDownloadedSize(149), 2);
     assert.equal(await store.getDownloadedSize(127), 1);
     assert.equal((await store.getLocalVerses(127, 43, 19))[0].text, 'inicio final B127');
@@ -376,6 +388,58 @@ for (const platform of ['mobile', 'desktop/src']) {
     assert.deepEqual(personal(), original);
     assert.equal(await db.getMeta('offline_user_id'), '77');
     assert.equal(await db.getMeta('offline_download_queue_v1'), 'pendiente');
+  });
+}
+
+for (const clientRoot of ['mobile', 'desktop/src']) {
+  const dir = path.join(root, clientRoot);
+  test(clientRoot + ' · el pasaje abierto se actualiza sin desmontarlo al recuperar señal', {
+    skip: !fs.existsSync(path.join(dir, 'lib/useRepairedVerses.ts')),
+  }, async t => {
+    const { JSDOM } = require('jsdom');
+    const React = require('react');
+    const { act } = React;
+    const { createRoot } = require('react-dom/client');
+    const dom = new JSDOM('<main></main>');
+    const prev = { window: global.window, document: global.document, IS_REACT_ACT_ENVIRONMENT: global.IS_REACT_ACT_ENVIRONMENT };
+    Object.assign(global, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+    const app = createRoot(document.querySelector('main'));
+    t.after(async () => {
+      await act(async () => app.unmount());
+      dom.window.close();
+      Object.assign(global, prev);
+    });
+    const { useRepairedVerses, publishVerseRepair } = await bundle(dir, `
+      export { useRepairedVerses } from './lib/useRepairedVerses';
+      export { publishVerseRepair } from './lib/offline/verseUpdates';
+    `, { react: React });
+    const part = { bookId: 43, bookName: 'Juan', chapter: 12, verse: 36, id: 99, text: 'final' };
+    const whole = { ...part, id: 98, text: 'inicio final' };
+    const before = [part];
+    let result;
+    function Passage({ edition, rows }) {
+      result = useRepairedVerses(edition, rows);
+      return React.createElement('button', { 'aria-pressed': true }, result[0]?.text);
+    }
+    const render = (edition, rows) => act(async () => app.render(React.createElement(Passage, { edition, rows })));
+    await render(149, before);
+    const selected = document.querySelector('button');
+    await act(async () => publishVerseRepair(127, [whole]));
+    assert.equal(result, before);
+    await act(async () => publishVerseRepair(149, [whole]));
+    assert.equal(document.querySelector('button'), selected);
+    assert.equal(selected.textContent, whole.text);
+    assert.equal(result[0].id, whole.id);
+    await render(149, [{ ...part, chapter: 16 }]);
+    assert.equal(selected.textContent, 'final');
+    await render(149, [{ ...part, text: 'revisión posterior' }]);
+    assert.equal(selected.textContent, 'revisión posterior');
+    await render(127, before);
+    assert.equal(selected.textContent, 'final');
+    await render(149, []);
+    await act(async () => publishVerseRepair(149, [whole]));
+    await render(149, before);
+    assert.equal(selected.textContent, whole.text, 'una respuesta local atrasada sigue mostrando el texto completo');
   });
 }
 

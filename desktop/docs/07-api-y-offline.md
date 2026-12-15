@@ -249,6 +249,16 @@ Desde 0.3.8, abrir **Notas & Estudio → Comentarios** activa la consulta direct
 
 Pruebas: `npm run check:reader` comprueba el flujo visual y las respuestas demoradas; `npm run check:study` ejecuta el almacenamiento real sobre SQLite temporal, bloquea los transportes remotos y recarga los repositorios antes de comprobar sus copias locales. `npm run check:downloads` comprueba la cola y su reanudación.
 
+## Reparación de descargas con el lector abierto · 0.4.3
+
+Al reconectar, la aplicación consulta las referencias divididas para cada
+edición descargada que aún necesita la reparación. La transacción conserva
+las anotaciones y solo cambia los versículos guardados. Una vez confirmada,
+el lector actualiza la selección y el texto visible sin reabrir el capítulo.
+Si la escritura falla, conserva la copia anterior y reintenta más tarde.
+
+Ver [integridad del texto bíblico](../../docs/integridad-versiculos.md).
+
 ## Sesión y concurrencia — 0.4.1 (2026-10-30)
 
 `AuthContext` reutiliza `createSessionController` de Android mediante `npm run sync:shared -- --auth-only`. La preparación de datos privados se serializa antes de publicar la cuenta; las Biblias descargadas se conservan. La caché antigua de Tauri se migra en lectura y se liga a su token antes de reemplazarlo, evitando cruces de perfiles si se interrumpe una escritura.
