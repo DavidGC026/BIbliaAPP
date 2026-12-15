@@ -33,7 +33,7 @@ interface VerseRef {
 export function ReferencesExplorer() {
   const [view, setView] = useState<"list" | "map">("list")
   const { data: biblesData } = useSWR<{ bibles: BibleVersion[]; defaultBibleId: number | null }>("/api/bibles", fetcher)
-  const bibles = biblesData?.bibles || []
+  const bibles = React.useMemo(() => biblesData?.bibles || [], [biblesData?.bibles])
   
   const [selectedBibleId, setSelectedBibleId] = useState<number>(0)
   const { data: booksData, isLoading: isLoadingBooks } = useSWR<{ books: BibleBook[] }>(

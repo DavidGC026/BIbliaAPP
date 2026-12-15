@@ -336,15 +336,28 @@ export async function getVerses(
   );
 }
 
+export async function getVerseRepairs(bibleId: number) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    return await request<{ repair: number; bibleId: number; total: number; verses: Verse[] }>(
+      `/api/verses/bulk?bible=${bibleId}&repair=1`,
+      { signal: controller.signal, cache: 'no-store' },
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function getVersesBulk(bibleId: number, bookId: number) {
   return request<{ verses: Verse[] }>(
     `/api/verses/bulk?bible=${bibleId}&book=${bookId}`,
   );
 }
 
-export async function searchVerses(bibleId: number, q: string) {
-  return request<{ verses: Verse[]; total: number; isReference?: boolean }>(
-    `/api/search?bible=${bibleId}&q=${encodeURIComponent(q)}`,
+export async function searchVerses(bibleId: number, q: string, selected = false) {
+  return request<{ verses: Verse[]; total: number; isReference?: boolean; bibleId?: number; hasMore?: boolean }>(
+    `/api/search?bible=${bibleId}&q=${encodeURIComponent(q)}${selected ? "&version=selected" : ""}`,
   );
 }
 

@@ -1,88 +1,40 @@
-import { redirect } from "next/navigation"
-import {
-  BOOK_ABBR_TO_ID,
-  buildHomeReaderQuery,
-  parsePassageSlug,
-} from "@/lib/bible-url"
-
 import type { Metadata } from "next"
-import { getPool } from "@/lib/mysql"
-import type { RowDataPacket } from "mysql2"
+import { redirect } from "next/navigation"
+import { getVerses } from "@/lib/bible"
+import { assertBibleAccess } from "@/lib/bible-access"
+import { buildHomeReaderQuery, parseBiblePassageLink, selectPassage } from "@/lib/bible-url"
 
 type PageProps = {
   params: Promise<{ version: string; passage: string }>
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { passage } = await params
-  const parsed = parsePassageSlug(passage)
-  if (!parsed) return { title: "BibliaAPP" }
+async function getPassage(params: PageProps["params"]) {
+  const { version, passage } = await params
+  return parseBiblePassageLink(`/bible/${version}/${passage}`)
+}
 
-  const bookId = BOOK_ABBR_TO_ID[parsed.bookAbbr]
-  if (!bookId) return { title: "BibliaAPP" }
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const link = await getPassage(params)
+  if (!link) return { title: "BibliaAPP" }
 
   try {
-    const pool = getPool()
-    const [books] = await pool.query<RowDataPacket[]>(
-      `SELECT name FROM bible_books WHERE idBook = ? LIMIT 1`,
-      [bookId],
-    )
-    const bookName = (books[0]?.name as string) || "Biblia"
-    const ref = parsed.verse
-      ? `${bookName} ${parsed.chapter}:${parsed.verse}`
-      : `${bookName} ${parsed.chapter}`
+    // La vista previa es pública, aunque la persona que abre el enlace tenga sesión.
+    const anonymous = new Request("https://biblia2.dvguzman.com/")
+    const bible = await assertBibleAccess(anonymous, link.bibleId, "canShare")
+    const chapter = await getVerses(link.bibleId, link.bookId, link.chapter)
+    const [first] = selectPassage(chapter, link.verse)
+    if (!first) return { title: "BibliaAPP" }
 
-    let preview = `Lee ${ref} en BibliaAPP.`
-    if (parsed.verse) {
-      const [vRows] = await pool.query<RowDataPacket[]>(
-        `SELECT text FROM bible_verses WHERE idBook = ? AND chapter = ? AND verse = ? LIMIT 1`,
-        [bookId, parsed.chapter, parsed.verse],
-      )
-      if (vRows[0]?.text) {
-        preview = vRows[0].text
-      }
-    }
-
-    return {
-      title: `${ref} — BibliaAPP`,
-      description: preview,
-      openGraph: {
-        title: `${ref} — BibliaAPP`,
-        description: preview,
-        images: ["/logo.png"],
-      },
-    }
+    const ref = `${first.bookName} ${link.chapter}${link.verse ? `:${link.verse}` : ""}`
+    const title = `${ref} (${bible.abbr}) — BibliaAPP`
+    const description = first.text
+    return { title, description, openGraph: { title, description, images: ["/logo.png"] } }
   } catch {
     return { title: "BibliaAPP" }
   }
 }
 
 export default async function DeepLinkRedirect({ params }: PageProps) {
-  const { version, passage } = await params
-
-  if (!version || !passage) {
-    redirect("/")
-  }
-
-  const parsed = parsePassageSlug(passage)
-  if (!parsed) {
-    redirect("/")
-  }
-
-  const bookId = BOOK_ABBR_TO_ID[parsed.bookAbbr]
-  if (!bookId) {
-    redirect("/")
-  }
-
-  const bibleId = parseInt(version, 10)
-  const targetBible = !isNaN(bibleId) ? bibleId : 149
-
-  redirect(
-    buildHomeReaderQuery({
-      bibleId: targetBible,
-      bookId,
-      chapter: parsed.chapter,
-      verse: parsed.verse,
-    }),
-  )
+  const link = await getPassage(params)
+  redirect(link ? buildHomeReaderQuery(link) : "/")
 }

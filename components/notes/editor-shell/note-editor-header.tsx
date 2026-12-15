@@ -9,6 +9,7 @@ import {
   Image as ImageIcon,
   Loader2,
   MoreHorizontal,
+  RotateCw,
   Save,
   Share2,
   Trash2,
@@ -16,7 +17,7 @@ import {
 import { useEffect, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
 
-export type NoteEditorSaveState = "saved" | "pending" | "saving"
+export type NoteEditorSaveState = "saved" | "pending" | "saving" | "error" | "conflict"
 
 type Props = {
   title: string
@@ -35,9 +36,19 @@ type Props = {
 }
 
 const STATUS_LABEL: Record<NoteEditorSaveState, string> = {
-  saved: "Guardado automáticamente",
+  saved: "Al día",
   pending: "Cambios pendientes",
-  saving: "Autoguardando…",
+  saving: "Enviando cambios",
+  error: "Sin guardar",
+  conflict: "Dos versiones",
+}
+
+const SAVE_LABEL: Record<NoteEditorSaveState, string> = {
+  saved: "Guardado",
+  pending: "Guardar",
+  saving: "Guardando…",
+  error: "Reintentar",
+  conflict: "Guardar copia",
 }
 
 /** Cabecera compacta inspirada en desktop; no conoce API ni persistencia. */
@@ -63,7 +74,7 @@ export function NoteEditorHeader({
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
         event.preventDefault()
-        onSave()
+        if (saveState !== "saving") onSave()
       }
       if (event.key === "Escape") setMenuOpen(false)
     }
@@ -76,7 +87,7 @@ export function NoteEditorHeader({
       window.removeEventListener("keydown", onKeyDown)
       document.removeEventListener("pointerdown", onPointerDown)
     }
-  }, [onSave])
+  }, [onSave, saveState])
 
   return (
     <header className="web-note-header">
@@ -89,11 +100,12 @@ export function NoteEditorHeader({
         onChange={(event) => onTitleChange(event.target.value)}
         placeholder="Título de la nota"
         aria-label="Título de la nota"
+        maxLength={255}
         disabled={imageEditMode}
         className="web-note-title-input"
       />
 
-      <div className={cn("web-note-status", `is-${saveState}`)} aria-live="polite">
+      <div className={cn("web-note-status", `is-${saveState}`)}>
         {imageEditMode ? <ImageIcon aria-hidden="true" /> : null}
         <span>{imageEditMode ? "Editando imagen" : STATUS_LABEL[saveState]}</span>
         <span className="web-note-status-separator">·</span>
@@ -106,11 +118,12 @@ export function NoteEditorHeader({
         onClick={onSave}
         disabled={saveState === "saving"}
         className={cn("web-note-save-button", `is-${saveState}`)}
-        aria-label="Guardar nota"
-        title="Guardar (Ctrl+S)"
+        aria-label={saveState === "error" || saveState === "conflict" ? SAVE_LABEL[saveState] : "Guardar nota"}
+        title={saveState === "conflict" ? "Guardar una copia sin modificar la otra versión" : "Guardar (Ctrl+S)"}
       >
-        {saveState === "saving" ? <Loader2 className="animate-spin" /> : saveState === "saved" ? <Check /> : <Save />}
-        <span>{saveState === "saving" ? "Guardando…" : saveState === "saved" ? "Guardado" : "Guardar"}</span>
+        {saveState === "saving" ? <Loader2 className="motion-safe:animate-spin" /> : saveState === "saved" ? <Check /> :
+          saveState === "error" ? <RotateCw /> : <Save />}
+        <span aria-live="polite">{SAVE_LABEL[saveState]}</span>
       </button>
 
       <div ref={menuRef} className="web-note-actions">
@@ -138,9 +151,11 @@ export function NoteEditorHeader({
               <Download /> Exportar PDF
             </button>
             <div className="web-note-actions-divider" />
-            <button type="button" role="menuitem" className="is-danger" onClick={() => { setMenuOpen(false); onDelete() }}>
-              <Trash2 /> Eliminar nota
-            </button>
+            {saveState !== "conflict" && saveState !== "saving" && (
+              <button type="button" role="menuitem" className="is-danger" onClick={() => { setMenuOpen(false); onDelete() }}>
+                <Trash2 /> Eliminar nota
+              </button>
+            )}
           </div>
         ) : null}
       </div>

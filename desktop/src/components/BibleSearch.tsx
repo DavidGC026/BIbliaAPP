@@ -1,53 +1,16 @@
-import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { DEFAULT_BIBLE_ID } from "@/lib/config";
-import * as repo from "@/lib/repo";
-import type { BibleVersion, Verse } from "@/lib/types";
+import { useBibleSearch } from "@/lib/useBibleSearch";
 
 type Props = {
-  onOpenVerse: (bookId: number, chapter: number, bibleId?: number) => void;
+  onOpenVerse: (bookId: number, chapter: number, bibleId: number, verse: number) => void;
 };
 
 export function BibleSearch({ onOpenVerse }: Props) {
-  const [bibles, setBibles] = useState<BibleVersion[]>([]);
-  const [bibleId, setBibleId] = useState(DEFAULT_BIBLE_ID);
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Verse[]>([]);
-  const [isReference, setIsReference] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    repo
-      .repoListBibles()
-      .then(({ bibles: list, defaultBibleId }) => {
-        setBibles(list);
-        if (!list.some((bible) => bible.bibleId === bibleId))
-          setBibleId(defaultBibleId ?? list[0]?.bibleId ?? 0);
-      })
-      .catch(() => {});
-  }, []);
-
-  async function search() {
-    const q = query.trim();
-    if (q.length < 2) {
-      setError("Escribe al menos 2 caracteres");
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await repo.repoSearchVerses(bibleId, q);
-      setResults(data.verses);
-      setIsReference(!!data.isReference);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error en la búsqueda");
-      setResults([]);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const {
+    bibles, bibleId, query, results, isReference, hasMore, searched, loading, error,
+    search, changeBible, changeQuery,
+  } = useBibleSearch();
 
   return (
     <div className="desktop-page space-y-4 p-6">
@@ -65,7 +28,7 @@ export function BibleSearch({ onOpenVerse }: Props) {
         <div className="flex flex-wrap gap-2">
           <select
             value={bibleId}
-            onChange={(e) => setBibleId(Number(e.target.value))}
+            onChange={(e) => changeBible(Number(e.target.value))}
             className="min-w-0 flex-1 rounded-lg border border-input bg-background px-3 py-2 text-sm"
           >
             {bibles.map((b) => (
@@ -76,7 +39,7 @@ export function BibleSearch({ onOpenVerse }: Props) {
           </select>
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => changeQuery(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && search()}
             placeholder="Palabra o referencia…"
             className="min-w-[12rem] flex-1 rounded-lg border border-input bg-background px-3 py-2 text-sm"
@@ -94,13 +57,19 @@ export function BibleSearch({ onOpenVerse }: Props) {
         </p>
       ) : null}
 
+      {hasMore && (
+        <p className="text-xs text-muted-foreground">
+          Se muestran los primeros {results.length} resultados. Afina la búsqueda para ver otros.
+        </p>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 w-full">
         {results.map((v) => (
 
           <Card
             key={`${v.bookId}-${v.chapter}-${v.verse}`}
             className="cursor-pointer transition-colors hover:bg-accent/50"
-            onClick={() => onOpenVerse(v.bookId, v.chapter, bibleId)}
+            onClick={() => onOpenVerse(v.bookId, v.chapter, bibleId, v.verse)}
           >
             <p className="text-xs font-bold text-primary">
               {v.bookName} {v.chapter}:{v.verse}
@@ -108,7 +77,7 @@ export function BibleSearch({ onOpenVerse }: Props) {
             <p className="mt-2 font-serif text-foreground">{v.text}</p>
           </Card>
         ))}
-        {!loading && results.length === 0 && query.trim().length >= 2 ? (
+        {searched && results.length === 0 ? (
           <p className="text-muted-foreground">Sin resultados.</p>
         ) : null}
       </div>

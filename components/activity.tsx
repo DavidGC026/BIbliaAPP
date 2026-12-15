@@ -19,7 +19,7 @@ interface ProgressBook {
 export function Activity() {
   const { data, isLoading } = useSWR<{ heatmap: HeatmapDay[], recentProgress: ProgressBook[] }>("/api/activity", fetcher)
   
-  const heatmap = data?.heatmap ?? []
+  const heatmap = React.useMemo(() => data?.heatmap ?? [], [data?.heatmap])
   const recentProgress = data?.recentProgress ?? []
 
   // Generate last 100 days for heatmap

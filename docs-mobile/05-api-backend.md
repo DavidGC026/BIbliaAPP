@@ -62,6 +62,9 @@ Implementación en [`mobile/lib/api.ts`](../mobile/lib/api.ts).
 | GET | `/api/bibles` | `listBibles()` | — |
 | GET | `/api/books` | `listBooks(bibleId)` | `bible=<id>` |
 | GET | `/api/verses` | `getVerses(...)` | `bible`, `book`, `chapter` |
+| GET | `/api/verses/bulk` | `getVersesBulk(...)` | `bible`, `book` |
+| GET | `/api/verses/bulk` | `getVerseRepairs(...)` | `bible`, `repair=1` |
+| GET | `/api/search` | `searchVerses(...)` | `bible`, `q`, `version=selected` opcional |
 
 **Versículo del día — respuesta:**
 
@@ -170,7 +173,6 @@ Referencia para ampliaciones ([10-roadmap.md](./10-roadmap.md)):
 
 | Área | Rutas ejemplo |
 |------|----------------|
-| Búsqueda | `GET /api/search?bible=&q=` |
 | Registro | `POST /api/auth/register` |
 | Subida archivos | `POST /api/upload` |
 | Comentarios bíblicos | `/api/commentaries` — corpus de muestra; no está en el móvil a propósito |

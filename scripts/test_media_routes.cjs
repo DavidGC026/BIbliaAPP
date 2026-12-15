@@ -17,7 +17,7 @@ test('all media URLs apply the same permissions; legacy files leave public stora
     export { GET as byId } from './app/api/media/[id]/route';
     export { GET as byName } from './app/api/uploads/[filename]/route';
     export { GET as legacy } from './app/uploads/[filename]/route';
-    export { middleware } from './middleware';
+    export { proxy } from './proxy';
   ` }, bundle: true, write: false, platform: 'node', format: 'cjs', external: ['next/server'],
     plugins: [{ name: 'isolated-media', setup(builder) {
       builder.onResolve({ filter: /(?:^|\/)(auth|media-privacy|user-media)$/ }, () => ({ path: 'media-test-mocks', external: true }));
@@ -26,7 +26,7 @@ test('all media URLs apply the same permissions; legacy files leave public stora
   compiled.paths = Module._nodeModulePaths(root);
   compiled.require = id => id === 'media-test-mocks' ? mocks : Module.prototype.require.call(compiled, id);
   compiled._compile(result.outputFiles[0].text, __filename);
-  const { byId, byName, legacy, middleware } = compiled.exports;
+  const { byId, byName, legacy, proxy } = compiled.exports;
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'biblia-media-test-'));
   const previous = process.cwd(), oldDir = process.env.UPLOADS_DIR;
   delete process.env.UPLOADS_DIR;
@@ -51,13 +51,23 @@ test('all media URLs apply the same permissions; legacy files leave public stora
     for (const filename of ['../fixture.png', '..\\fixture.png', 'evil.svg', '.hidden.png']) {
       assert.equal((await byName(new Request('https://example.test'), { params: Promise.resolve({ filename }) })).status, 400);
     }
-    const rewrite = middleware(new NextRequest('https://example.test/uploads/fixture.png'));
+    const chunk = '/_next/static/chunks/app.js?dpl=uno%20dos&v=1&v=2';
+    const asset = (host, scheme) => proxy(new NextRequest('http://127.0.0.1:3003' + chunk, {
+      headers: { host, 'x-forwarded-proto': scheme },
+    }));
+    const moved = asset('biblia2.dvguzman.com', 'http');
+    assert.equal(moved.status, 308);
+    assert.equal(moved.headers.get('location'), 'https://biblia2.dvguzman.com' + chunk);
+    assert.equal(moved.headers.get('cache-control'), 'no-store');
+    assert.equal(asset('biblia2.dvguzman.com', 'https').headers.get('location'), null);
+    assert.equal(asset('localhost:3003', 'http').headers.get('location'), null);
+    const rewrite = proxy(new NextRequest('https://example.test/uploads/fixture.png'));
     assert.equal(rewrite.headers.get('x-middleware-rewrite'), 'https://example.test/api/uploads/fixture.png');
     for (const origin of ['https://attacker.invalid', 'tauri://attacker']) {
-      assert.equal(middleware(new NextRequest('https://example.test/api/auth/logout', { method: 'POST', headers: { origin } })).status, 403);
+      assert.equal(proxy(new NextRequest('https://example.test/api/auth/logout', { method: 'POST', headers: { origin } })).status, 403);
     }
     for (const origin of ['tauri://localhost', 'https://biblia2.dvguzman.com']) {
-      assert.equal(middleware(new NextRequest('https://example.test/api/auth/login', { method: 'POST', headers: { origin } })).status, 200);
+      assert.equal(proxy(new NextRequest('https://example.test/api/auth/login', { method: 'POST', headers: { origin } })).status, 200);
     }
   } finally {
     process.chdir(previous);

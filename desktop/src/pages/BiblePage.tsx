@@ -61,8 +61,8 @@ export function BiblePage({
     onTargetConsumed?.();
   }, [target, onTargetConsumed]);
 
-  function openInReader(bookId: number, chapter: number, bibleId?: number) {
-    setReaderTarget({ bookId, chapter, bibleId });
+  function openInReader(bookId: number, chapter: number, bibleId?: number, verse?: number) {
+    setReaderTarget({ bookId, chapter, bibleId, verse });
     setMode("reader");
   }
 

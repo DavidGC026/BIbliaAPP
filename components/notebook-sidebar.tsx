@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type Dispatch, type SetStateAction } from "react"
+import { useState, useEffect, useCallback, useMemo, useImperativeHandle, type Ref } from "react"
 import useSWR from "swr"
 import { fetcher } from "@/lib/fetcher"
 import { Button } from "@/components/ui/button"
@@ -14,15 +14,14 @@ import {
   parseNoteTags,
   togglePinnedNoteTag,
 } from "@/lib/notebook-covers"
-import {
-  NoteContent,
-  NoteRichEditor,
-  requestEditorHtml,
-  type NoteRichEditorHandle,
-} from "@/components/note-rich-editor"
+import { NoteContent, NoteRichEditor } from "@/components/note-rich-editor"
+import { fetchNotebooks, notesKey, useNotebookEditor, usePendingDrafts } from "@/components/notes/use-notebook-editor"
+import { NoteDraftNotice, DraftLinks } from "@/components/notes/editor-shell/note-draft-notice"
+import { removeDraft, type NoteSelection } from "@/lib/note-drafts"
+import { pendingWriter } from "@/lib/notebook-writer"
 import { NoteEditorHeader } from "@/components/notes/editor-shell/note-editor-header"
 import { useImmersiveViewport } from "@/components/notes/editor-shell/use-immersive-viewport"
-import { defaultNoteTitle, insertHtmlIntoNoteContent } from "@/lib/note-content"
+import { insertHtmlIntoNoteContent } from "@/lib/note-content"
 import { 
   ChevronRight, 
   Plus, 
@@ -147,10 +146,10 @@ interface NotebookNote {
 }
 
 interface NotebookSidebarProps {
-  editingNote: { id: number; title: string; content: string; tags?: string } | null
-  setEditingNote: React.Dispatch<
-    React.SetStateAction<{ id: number; title: string; content: string; tags?: string } | null>
-  >
+  userId: number
+  editingNote: NoteSelection | null
+  setEditingNote: (note: NoteSelection | null) => void
+  insertBlockRef?: Ref<(html: string) => void>
   onSessionExpired: () => void
   embedded?: boolean
   /** En móvil, el editor toma toda la pantalla ocultando header y tabbar.
@@ -159,23 +158,20 @@ interface NotebookSidebarProps {
   immersiveOnMobile?: boolean
 }
 
-export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired, embedded = false, immersiveOnMobile = false }: NotebookSidebarProps) {
-  const [session, setSession] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setSession(localStorage.getItem("biblia_token"))
-    }
-  }, [])
-
+export function NotebookSidebar({
+  userId, editingNote: selection, setEditingNote, insertBlockRef, onSessionExpired,
+  embedded = false, immersiveOnMobile = false,
+}: NotebookSidebarProps) {
   const { data: notebooksData, mutate: mutateNotebooks, error: notebooksError } = useSWR<{ notebooks: Notebook[] }>(
-    session ? "/api/notebooks" : null,
-    fetcher
+    ["/api/notebooks", userId],
+    fetchNotebooks,
   )
   const notebooks = notebooksData?.notebooks ?? []
+  const [activeNotebookId, setActiveNotebookId] = useState<number | null>(selection?.notebookId ?? null)
+  const drafts = usePendingDrafts(userId, !!selection)
+  const { writer, state, loadError, retry, isCurrent } = useNotebookEditor(selection)
+  const editingNote = state?.draft
 
-  const [activeNotebookId, setActiveNotebookId] = useState<number | null>(null)
-  
   // Modales y Edición de Libretas
   const [showConfigModal, setShowConfigModal] = useState(false)
   const [modalMode, setModalMode] = useState<"create" | "edit">("create")
@@ -207,10 +203,9 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
   const [sortBy, setSortBy] = useState<"recent" | "title" | "long">("recent")
   const [moveTarget, setMoveTarget] = useState<NotebookNote | null>(null)
 
-  const notesKey = activeNotebookId ? `/api/notebooks/${activeNotebookId}/notes` : null
   const { data: notesData, mutate: mutateNotes, isLoading: notesLoading, error: notesError } = useSWR<{ notes: NotebookNote[] }>(
-    notesKey,
-    fetcher
+    activeNotebookId ? notesKey(userId, activeNotebookId) : null,
+    fetchNotebooks,
   )
   const notes = notesData?.notes ?? []
 
@@ -219,7 +214,7 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
     showInsertVerseModal ? "/api/bibles" : null,
     fetcher
   )
-  const insertBibles = insertBiblesData?.bibles ?? []
+  const insertBibles = useMemo(() => insertBiblesData?.bibles ?? [], [insertBiblesData?.bibles])
 
   useEffect(() => {
     if (insertBibles.length > 0 && !insertBibles.some((bible) => bible.bibleId === insertBibleId)) {
@@ -231,7 +226,7 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
     showInsertVerseModal && insertBibleId ? `/api/books?bible=${insertBibleId}` : null,
     fetcher
   )
-  const insertBooks = insertBooksData?.books ?? []
+  const insertBooks = useMemo(() => insertBooksData?.books ?? [], [insertBooksData?.books])
 
   const { data: insertVersesData } = useSWR<{ verses: { id: number; verse: number; text: string }[] }>(
     showInsertVerseModal && insertBibleId && insertBookId && insertChapter 
@@ -305,65 +300,32 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
 
   const [newNoteTitle, setNewNoteTitle] = useState("")
   const [isCreatingNote, setIsCreatingNote] = useState(false)
-  const [savingNote, setSavingNote] = useState(false)
-  const [savedAt, setSavedAt] = useState<string | null>(null)
   const [previewMode, setPreviewMode] = useState(false)
-  const [contentDirty, setContentDirty] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
-  const editRevisionRef = useRef(0)
-  const savingRef = useRef(false)
-  const currentNoteRef = useRef(editingNote)
-  currentNoteRef.current = editingNote
   const [editorEpoch, setEditorEpoch] = useState(0)
-  // Paridad con el móvil: el editor avisa cuando el panel de imagen está
-  // activo para mostrar el chip "Editando imagen" y bloquear el título.
   const [imageEditMode, setImageEditMode] = useState(false)
 
-  // Fetch the full note content when a note is selected
-  const { data: noteDetails, isLoading: noteDetailsLoading, mutate: mutateNoteDetails } = useSWR<{ note: NotebookNote }>(
-    editingNote ? `/api/notebooks/notes/${editingNote.id}` : null,
-    fetcher
-  )
-
   useEffect(() => {
-    if (noteDetails?.note && editingNote && noteDetails.note.id === editingNote.id) {
-      if (!contentDirty && noteDetails.note.content !== editingNote.content && !savingNote) {
-        setEditingNote({
-          id: editingNote.id,
-          title: noteDetails.note.title,
-          content: noteDetails.note.content || "",
-          tags: noteDetails.note.tags || "[]",
-        })
-      }
-    }
-  }, [noteDetails, editingNote?.id, contentDirty, savingNote])
-
-  const editorFrameRef = useRef<NoteRichEditorHandle>(null)
-
-  useEffect(() => {
-    editRevisionRef.current++
-    setContentDirty(false)
-    setSaveError(null)
+    setPreviewMode(false)
     setEditorEpoch(0)
     setImageEditMode(false)
-  }, [editingNote?.id])
+    setShowInsertVerseModal(false)
+    setShowInsertDictionaryModal(false)
+  }, [selection?.id])
 
-  // Modo inmersivo de escritura (responsive, ver app/globals.css): en móvil se
-  // ocultan header y tabbar y el editor se ancla al viewport visible; en
-  // escritorio elimina el marco exterior para usar toda el área disponible.
-  useImmersiveViewport(!!editingNote && immersiveOnMobile)
+  useImmersiveViewport(!!selection && immersiveOnMobile)
 
-  // Autoguardado: tras 4s sin teclear se persiste en silencio, como en la app
-  // móvil, así la nota sobrevive aunque se cierre la pestaña sin pulsar Guardar.
-  useEffect(() => {
-    if (!editingNote || !contentDirty || savingNote || previewMode) return
-    const timer = setTimeout(async () => {
-      const html = await requestEditorHtml(editorFrameRef.current)
-      void handleSaveNote(html ?? editingNote.content, { silent: true })
-    }, 4000)
-    return () => clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingNote, contentDirty, savingNote, previewMode])
+  function openNote({ id, notebookId, draftKey }: Omit<NoteSelection, "userId">) {
+    setActiveNotebookId(notebookId)
+    setEditingNote({ id, notebookId, userId, draftKey })
+  }
+
+  function forgetDrafts(notebookId: number, noteId?: number) {
+    for (const draft of drafts) {
+      if (noteId ? draft.id !== noteId : draft.notebookId !== notebookId) continue
+      pendingWriter(draft)?.discard()
+      removeDraft(draft)
+    }
+  }
 
   // Manejar creación/edición de libreta
   async function handleSaveNotebook() {
@@ -435,6 +397,7 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
         throw new Error(data.error)
       }
 
+      forgetDrafts(notebookId)
       if (activeNotebookId === notebookId) {
         setActiveNotebookId(null)
         setEditingNote(null)
@@ -466,58 +429,11 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
       }
       if (!res.ok) throw new Error(data.error)
       await mutateNotes()
-      setEditingNote({ id: data.id, title: data.title, content: data.content })
+      openNote({ id: data.id, notebookId: activeNotebookId })
       setNewNoteTitle("")
       setIsCreatingNote(false)
     } catch (e) {
       alert(e instanceof Error ? e.message : "Error al crear nota")
-    }
-  }
-
-  async function handleSaveNote(contentOverride?: string, opts: { silent?: boolean } = {}): Promise<boolean> {
-    if (!editingNote || currentNoteRef.current?.id !== editingNote.id || savingRef.current) return false
-    const note = currentNoteRef.current
-    const revision = editRevisionRef.current
-    savingRef.current = true
-    const contentToSave = contentOverride ?? note.content
-    const titleToSave = defaultNoteTitle(note.title)
-    setSavingNote(true)
-    setSaveError(null)
-    const token = localStorage.getItem("biblia_token")
-    try {
-      const res = await fetch(`/api/notebooks/notes/${editingNote.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { "Authorization": `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ title: titleToSave, content: contentToSave, tags: note.tags }),
-      })
-      if (!res.ok) {
-        const data = await res.json()
-        if (res.status === 401) {
-          localStorage.removeItem("biblia_token")
-          onSessionExpired()
-        }
-        throw new Error(data.error)
-      }
-      // Actualizar también el detalle evita que la caché anterior restaure texto viejo.
-      const savedNote = { ...noteDetails?.note, ...note, title: titleToSave, content: contentToSave }
-      await mutateNoteDetails({ note: savedNote as NotebookNote }, { revalidate: false })
-      void mutateNotes().catch(() => {})
-      if (currentNoteRef.current?.id !== editingNote.id || editRevisionRef.current !== revision) return false
-      setEditingNote(savedNote)
-      setContentDirty(false)
-      setSavedAt(new Date().toLocaleTimeString())
-      return true
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "Error al guardar nota"
-      if (currentNoteRef.current?.id === editingNote.id) setSaveError(message)
-      if (!opts.silent) alert(message)
-      return false
-    } finally {
-      savingRef.current = false
-      setSavingNote(false)
     }
   }
 
@@ -536,7 +452,9 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
         const data = await res.json()
         throw new Error(data.error)
       }
+      if (activeNotebookId) forgetDrafts(activeNotebookId, noteId)
       if (editingNote?.id === noteId) {
+        writer?.discard()
         setEditingNote(null)
       }
       await mutateNotes()
@@ -554,7 +472,7 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
         ...(token ? { "Authorization": `Bearer ${token}` } : {}),
       },
       body: JSON.stringify({
-        tags: tags ?? parseNoteTags(note.tags),
+        tags,
         notebookId,
       }),
     })
@@ -577,7 +495,7 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
   async function handleMoveNote(targetNotebookId: number) {
     if (!moveTarget) return
     try {
-      await updateNoteMeta(moveTarget, parseNoteTags(moveTarget.tags), targetNotebookId)
+      await updateNoteMeta(moveTarget, undefined, targetNotebookId)
       setMoveTarget(null)
       await mutateNotes()
       await mutateNotebooks()
@@ -654,87 +572,66 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
   const selectedBookObj = insertBooks.find(b => b.bookId === insertBookId)
   const selectedBibleObj = insertBibles.find(b => b.bibleId === insertBibleId)
 
-  const insertBlockIntoEditingNote = (htmlBlock: string) => {
-    if (!htmlBlock) return
-    setEditingNote((prev) =>
-      prev
-        ? { ...prev, content: insertHtmlIntoNoteContent(prev.content, htmlBlock) }
-        : prev,
+  const insertBlockIntoEditingNote = useCallback((htmlBlock: string) => {
+    if (!htmlBlock || !writer) return
+    writer.change({ content: insertHtmlIntoNoteContent(writer.state.draft.content, htmlBlock) })
+    setEditorEpoch((epoch) => epoch + 1)
+  }, [writer])
+  useImperativeHandle(insertBlockRef, () => insertBlockIntoEditingNote, [insertBlockIntoEditingNote])
+
+  if (selection && !writer) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+        {loadError ? (
+          <>
+            <p role="alert">No se pudo abrir la nota.</p>
+            <Button onClick={retry}>Reintentar</Button>
+          </>
+        ) : (
+          <p role="status" className="flex items-center gap-2"><Loader2 className="size-4 animate-spin" /> Cargando nota…</p>
+        )}
+        <Button variant="ghost" onClick={() => setEditingNote(null)}>Volver a la libreta</Button>
+      </div>
     )
-    editRevisionRef.current++
-    setContentDirty(true)
-    setEditorEpoch((e) => e + 1)
   }
 
-  const filteredNotes = notes
-    .filter(n => {
-      const q = searchQuery.trim().toLowerCase()
-      if (!q) return true
-      return n.title.toLowerCase().includes(q) || noteHtmlToPlainText(n.content).toLowerCase().includes(q)
-    })
-    .sort((a, b) => {
-      const pinnedDelta = Number(isNotePinned(b.tags)) - Number(isNotePinned(a.tags))
-      if (pinnedDelta !== 0) return pinnedDelta
-      if (sortBy === "title") return a.title.localeCompare(b.title, "es")
-      if (sortBy === "long") return countNoteWords(b.content) - countNoteWords(a.content)
-      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-    })
-  const totalWords = notes.reduce((sum, note) => sum + countNoteWords(note.content), 0)
-  const visibleNotebooks = notebooks
-    .filter((notebook) => notebook.name.toLowerCase().includes(notebookSearch.trim().toLowerCase()))
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-
-  // Editor de nota: shell compacto inspirado en desktop, responsive en web móvil.
-  if (editingNote) {
+  if (editingNote && state && writer) {
+    const closeEditor = () => { if (isCurrent()) setEditingNote(null) }
+    const save = async (close: boolean) => {
+      if ((state.conflict || state.recovered) && close) {
+        if (state.local) closeEditor()
+        return
+      }
+      if (await writer.save(state.conflict) && (close || state.conflict)) closeEditor()
+    }
     return (
-      <div className="web-note-shell flex h-full min-h-0 flex-col bg-background">
+      <div className="web-note-shell flex h-full min-h-0 flex-col bg-background" inert={state.conflict && state.saving}>
         <NoteEditorHeader
           title={editingNote.title}
-          onTitleChange={(title) => {
-            editRevisionRef.current++
-            setContentDirty(true)
-            setEditingNote((previous) => previous ? { ...previous, title } : previous)
-          }}
-          saveState={savingNote ? "saving" : contentDirty ? "pending" : "saved"}
-          savedAt={savedAt}
+          onTitleChange={(title) => writer.change({ title })}
+          saveState={state.saving ? "saving" : state.conflict ? "conflict" : state.error ? "error" : state.dirty ? "pending" : "saved"}
+          savedAt={state.savedAt}
           wordCount={countNoteWords(editingNote.content)}
           previewMode={previewMode}
           imageEditMode={imageEditMode}
-          onBack={() => {
-            void (async () => {
-              if (savingRef.current) return
-              if (contentDirty) {
-                const html = await requestEditorHtml(editorFrameRef.current)
-                if (!await handleSaveNote(html ?? editingNote.content)) return
-              }
-              setEditingNote(null)
-              setSavedAt(null)
-              setPreviewMode(false)
-              setContentDirty(false)
-              setEditorEpoch(0)
-              setImageEditMode(false)
-            })()
-          }}
-          onSave={() => {
-            void (async () => {
-              const html = await requestEditorHtml(editorFrameRef.current)
-              await handleSaveNote(html ?? editingNote.content)
-            })()
-          }}
+          onBack={() => void save(true)}
+          onSave={() => void save(false)}
           onTogglePreview={() => setPreviewMode((value) => !value)}
           onShare={() => handleShareNote(editingNote)}
           onExportPdf={() => handleExportPdf(editingNote)}
           onDelete={() => void handleDeleteNote(editingNote.id, editingNote.title)}
         />
-        {saveError && <p role="alert" className="px-4 py-2 text-sm text-destructive">No se pudo guardar: {saveError}. Tu texto sigue en el editor; vuelve a guardar cuando haya conexión.</p>}
-
+        <NoteDraftNotice
+          state={state}
+          onDiscard={() => {
+            if (!window.confirm("¿Descartar este borrador y conservar la versión guardada?")) return
+            writer.discard()
+            closeEditor()
+            void mutateNotes()
+          }}
+        />
         <div className="flex-1 min-h-0 relative">
-          {noteDetailsLoading ? (
-            <div className="flex items-center justify-center h-64 text-sm text-muted-foreground">
-              <Loader2 className="mr-2 size-4 animate-spin text-primary" />
-              Cargando nota...
-            </div>
-          ) : previewMode ? (
+          {previewMode ? (
             <div className="web-note-preview h-full overflow-y-auto">
               <div className="web-note-preview-document min-h-full">
                 <NoteContent content={editingNote.content || "Sin contenido"} />
@@ -742,15 +639,10 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
             </div>
           ) : (
             <NoteRichEditor
-              key={`${editingNote.id}-${noteDetailsLoading ? "loading" : "ready"}`}
-              contentVersion={`${editingNote.id}-${noteDetails?.note?.updatedAt ?? "new"}-${editorEpoch}`}
-              ref={editorFrameRef}
+              key={editingNote.id}
+              contentVersion={`${editingNote.id}-${editorEpoch}`}
               content={editingNote.content}
-              onChange={(html) => {
-                editRevisionRef.current++
-                setContentDirty(true)
-                setEditingNote((prev) => (prev ? { ...prev, content: html } : prev))
-              }}
+              onChange={(content) => writer.change({ content })}
               onInsertVerse={() => {
                 if (insertBooks.length > 0 && !insertBookId) {
                   setInsertBookId(insertBooks[0].bookId)
@@ -1114,6 +1006,24 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
     )
   }
 
+  const filteredNotes = notes
+    .filter(n => {
+      const q = searchQuery.trim().toLowerCase()
+      if (!q) return true
+      return n.title.toLowerCase().includes(q) || noteHtmlToPlainText(n.content).toLowerCase().includes(q)
+    })
+    .sort((a, b) => {
+      const pinnedDelta = Number(isNotePinned(b.tags)) - Number(isNotePinned(a.tags))
+      if (pinnedDelta !== 0) return pinnedDelta
+      if (sortBy === "title") return a.title.localeCompare(b.title, "es")
+      if (sortBy === "long") return countNoteWords(b.content) - countNoteWords(a.content)
+      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+    })
+  const totalWords = notes.reduce((sum, note) => sum + countNoteWords(note.content), 0)
+  const visibleNotebooks = notebooks
+    .filter((notebook) => notebook.name.toLowerCase().includes(notebookSearch.trim().toLowerCase()))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+
   // 1. Bookshelf Grid Mode (if no active notebook)
   if (activeNotebookId === null) {
     return (
@@ -1141,6 +1051,8 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
                 Nueva libreta
               </Button>
             </section>
+
+            {notebooksData && <DraftLinks drafts={drafts} onOpen={openNote} />}
 
             <section className="grid grid-cols-3 gap-2">
               <div className="rounded-xl border border-border bg-muted/40 px-3 py-2.5">
@@ -1433,6 +1345,7 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
               <div className="flex items-center gap-1.5 animate-scale-in">
                 <Input
                   value={newNoteTitle}
+                  maxLength={255}
                   onChange={(e) => setNewNoteTitle(e.target.value)}
                   placeholder="Título…"
                   className="h-8 text-xs w-32 md:w-40"
@@ -1459,6 +1372,8 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
             )}
           </div>
         </div>
+
+        {notesData && <DraftLinks drafts={drafts.filter(draft => draft.notebookId === activeNotebookId)} onOpen={openNote} />}
 
         {/* Notebook search bar */}
         <div className="relative mt-1">
@@ -1520,14 +1435,7 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
               return (
               <li
                 key={note.id}
-                onClick={() =>
-                  setEditingNote({
-                    id: note.id,
-                    title: note.title,
-                    content: note.content,
-                    tags: note.tags,
-                  })
-                }
+                onClick={() => openNote(note)}
                 className="group flex cursor-pointer flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md"
               >
                 <div className="flex items-start justify-between gap-3 min-w-0">

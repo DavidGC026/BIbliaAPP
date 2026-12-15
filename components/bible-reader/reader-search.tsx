@@ -4,30 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Loader2, Search, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { Verse } from "@/lib/types"
+import { highlightMatch, resultCount, useVerseSearch } from "./verse-search"
 
 export interface ReaderSearchProps {
   bibleId: number
   /** Controla visibilidad responsiva (el contenedor decide cuándo mostrarlo en móvil) */
   className?: string
-  onNavigate: (verse: Verse) => void
-}
-
-function highlightMatch(text: string, query: string) {
-  if (!query || !query.trim()) return <span>{text}</span>
-  const parts = text.split(new RegExp(`(${query.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&")})`, "gi"))
-  return (
-    <>
-      {parts.map((part, i) =>
-        part.toLowerCase() === query.toLowerCase() ? (
-          <mark key={i} className="bg-yellow-500/30 text-foreground dark:bg-yellow-500/40 rounded px-0.5 font-semibold">
-            {part}
-          </mark>
-        ) : (
-          part
-        )
-      )}
-    </>
-  )
+  onNavigate: (verse: Verse, bibleId: number) => void
 }
 
 /**
@@ -37,12 +20,13 @@ function highlightMatch(text: string, query: string) {
  */
 export function ReaderSearch({ bibleId, className, onNavigate }: ReaderSearchProps) {
   const [searchQuery, setSearchQuery] = useState("")
-  const [searchResults, setSearchResults] = useState<Verse[]>([])
-  const [searchLoading, setSearchLoading] = useState(false)
+  const [term, setTerm] = useState("")
   const [searchOpen, setSearchOpen] = useState(false)
   const [recentSearches, setRecentSearches] = useState<string[]>([])
   const searchRef = useRef<HTMLDivElement>(null)
-  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const query = searchQuery.trim()
+  const waiting = query !== term
+  const search = useVerseSearch(bibleId, searchOpen && !waiting ? term : "")
 
   // Cargar búsquedas recientes al montar
   useEffect(() => {
@@ -68,37 +52,11 @@ export function ReaderSearch({ bibleId, className, onNavigate }: ReaderSearchPro
     })
   }, [])
 
-  // Búsqueda con debounce
+  // Desvincular la búsqueda anterior en cuanto cambia el texto, incluso antes del debounce.
   useEffect(() => {
-    if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
-
-    if (!searchQuery || searchQuery.trim().length < 2) {
-      setSearchResults([])
-      setSearchLoading(false)
-      return
-    }
-
-    setSearchLoading(true)
-    searchTimerRef.current = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/search?bible=${bibleId}&q=${encodeURIComponent(searchQuery.trim())}`)
-        const data = await res.json()
-        if (res.ok) {
-          setSearchResults(data.verses ?? [])
-        } else {
-          setSearchResults([])
-        }
-      } catch {
-        setSearchResults([])
-      } finally {
-        setSearchLoading(false)
-      }
-    }, 400)
-
-    return () => {
-      if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
-    }
-  }, [searchQuery, bibleId])
+    const timer = setTimeout(() => setTerm(query), 400)
+    return () => clearTimeout(timer)
+  }, [query])
 
   // Cerrar al hacer clic fuera
   useEffect(() => {
@@ -122,14 +80,15 @@ export function ReaderSearch({ bibleId, className, onNavigate }: ReaderSearchPro
   }, [searchOpen])
 
   const goToResult = (v: Verse) => {
-    if (searchQuery) saveSearch(searchQuery)
+    if (!search.data || search.error || waiting) return
+    saveSearch(term)
     setSearchOpen(false)
     setSearchQuery("")
-    onNavigate(v)
+    onNavigate(v, search.data.bibleId)
   }
 
   return (
-    <div className={cn("min-w-[220px] flex-1 md:max-w-sm", className)} ref={searchRef}>
+    <div className={cn("relative min-w-0 flex-[1_1_14rem]", className)} ref={searchRef}>
       <p id="reader-search-label" className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Buscar</p>
       <div className="relative">
         <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -137,9 +96,10 @@ export function ReaderSearch({ bibleId, className, onNavigate }: ReaderSearchPro
           type="text"
           name="reader-search"
           autoComplete="off"
+          disabled={!bibleId}
           spellCheck={false}
           aria-labelledby="reader-search-label"
-          placeholder="Buscar palabras o pasajes (p. ej. 1 Pedro 5)…"
+          placeholder="Buscar palabras o pasajes"
           value={searchQuery}
           onChange={(e) => {
             setSearchQuery(e.target.value)
@@ -147,8 +107,8 @@ export function ReaderSearch({ bibleId, className, onNavigate }: ReaderSearchPro
           }}
           onFocus={() => setSearchOpen(true)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && searchResults.length > 0) {
-              goToResult(searchResults[0])
+            if (e.key === "Enter" && search.data?.verses.length) {
+              goToResult(search.data.verses[0])
             }
           }}
           className="w-full rounded-md border border-input bg-background pl-9 pr-8 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -157,7 +117,6 @@ export function ReaderSearch({ bibleId, className, onNavigate }: ReaderSearchPro
           <button
             onClick={() => {
               setSearchQuery("")
-              setSearchResults([])
             }}
             className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground cursor-pointer"
             aria-label="Limpiar búsqueda"
@@ -168,7 +127,7 @@ export function ReaderSearch({ bibleId, className, onNavigate }: ReaderSearchPro
       </div>
 
       {searchOpen && (
-        <div className="absolute left-0 right-0 z-50 mt-1 max-h-96 overflow-y-auto rounded-md border border-border bg-popover p-2 text-popover-foreground shadow-md">
+        <div className="absolute left-0 right-0 z-50 mt-1 max-h-[min(50dvh,24rem)] overflow-y-auto rounded-md border border-border bg-popover p-2 text-popover-foreground shadow-md">
           {searchQuery.trim().length < 2 ? (
             recentSearches.length > 0 ? (
               <div className="space-y-1">
@@ -195,7 +154,7 @@ export function ReaderSearch({ bibleId, className, onNavigate }: ReaderSearchPro
                         setSearchQuery(term)
                         setSearchOpen(true)
                       }}
-                      className="flex-1 text-left py-1 text-foreground cursor-pointer"
+                      className="min-w-0 flex-1 truncate text-left py-2 text-foreground cursor-pointer"
                     >
                       {term}
                     </button>
@@ -208,7 +167,7 @@ export function ReaderSearch({ bibleId, className, onNavigate }: ReaderSearchPro
                           return updated
                         })
                       }}
-                      className="opacity-0 group-hover:opacity-100 p-1 hover:text-destructive text-muted-foreground transition-opacity cursor-pointer"
+                      className="p-2 hover:text-destructive text-muted-foreground transition-opacity cursor-pointer"
                       title="Eliminar"
                     >
                       <X className="size-3" />
@@ -221,21 +180,28 @@ export function ReaderSearch({ bibleId, className, onNavigate }: ReaderSearchPro
                 Escribe para buscar pasajes o palabras.
               </div>
             )
-          ) : searchLoading ? (
+          ) : waiting || search.isLoading ? (
             <div className="flex items-center justify-center p-4 text-sm text-muted-foreground">
               <Loader2 className="mr-2 size-4 animate-spin" />
               Buscando...
             </div>
-          ) : searchResults.length === 0 ? (
+          ) : search.error ? (
+            <div role="alert" className="px-2 py-3 text-sm">
+              {search.error.status === 404 ? "Versión no disponible." : "No pudimos buscar."}{" "}
+              <button onClick={() => void search.mutate()} className="font-semibold text-primary underline">
+                Reintentar
+              </button>
+            </div>
+          ) : !search.data?.verses.length ? (
             <div className="p-4 text-center text-sm text-muted-foreground">
               No se encontraron resultados.
             </div>
           ) : (
             <div className="space-y-1">
-              <div className="px-2 py-1 text-xs font-semibold text-muted-foreground">
-                {searchResults.length} resultados
+              <div role="status" className="sticky top-0 bg-popover px-2 py-2 text-xs font-semibold text-muted-foreground">
+                {search.data.bibleAbbr} · {resultCount(search.data)}
               </div>
-              {searchResults.map((v) => (
+              {search.data.verses.map((v) => (
                 <button
                   key={`${v.id}-${v.bookId}-${v.chapter}-${v.verse}`}
                   onClick={() => goToResult(v)}
@@ -244,8 +210,8 @@ export function ReaderSearch({ bibleId, className, onNavigate }: ReaderSearchPro
                   <span className="font-semibold text-primary block text-xs">
                     {v.bookName} {v.chapter}:{v.verse}
                   </span>
-                  <span className="line-clamp-2 text-xs text-muted-foreground mt-0.5">
-                    {highlightMatch(v.text, searchQuery)}
+                  <span className="mt-0.5 line-clamp-3 font-serif text-base leading-snug text-foreground">
+                    {search.data?.isReference ? v.text : highlightMatch(v.text, term)}
                   </span>
                 </button>
               ))}

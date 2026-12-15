@@ -1,6 +1,6 @@
 "use client"
 
-import { memo } from "react"
+import { memo, useId } from "react"
 import {
   Select,
   SelectContent,
@@ -16,6 +16,7 @@ export interface VersionSelectorProps {
   currentBible: BibleVersion | null
   bibleId: number
   isLoading: boolean
+  compact?: boolean
   onChange: (value: string | null) => void
 }
 
@@ -25,13 +26,19 @@ export const VersionSelector = memo(function VersionSelector({
   currentBible,
   bibleId,
   isLoading,
+  compact = false,
   onChange,
 }: VersionSelectorProps) {
+  const labelId = useId()
   return (
-    <div className="min-w-[230px] flex-1 md:flex-none">
-      <p id="reader-version-label" className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Versión</p>
-      <Select value={String(bibleId)} onValueChange={onChange}>
-        <SelectTrigger aria-labelledby="reader-version-label" className="w-full md:w-72">
+    <div className={compact ? "min-w-0" : "min-w-0 flex-[1.35_1_9rem]"}>
+      <p id={labelId} className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Versión</p>
+      <Select value={String(bibleId)} onValueChange={onChange} disabled={!bibles.length}>
+        <SelectTrigger
+          aria-labelledby={labelId}
+          title={currentBible?.name}
+          className={compact ? "w-full bg-card data-[size=default]:h-11" : "w-full data-[size=default]:h-9"}
+        >
           {isLoading ? (
             <span className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin" />
@@ -39,14 +46,19 @@ export const VersionSelector = memo(function VersionSelector({
             </span>
           ) : (
             <span className="truncate text-sm">
-              {currentBible ? `${currentBible.abbr} · ${currentBible.name}` : "Elige versión"}
+              {currentBible ? (
+                <>
+                  <strong className="font-semibold">{currentBible.abbr}</strong>
+                  {!compact && <span className="hidden text-muted-foreground @[44rem]/reader:inline"> · {currentBible.name}</span>}
+                </>
+              ) : "Elige versión"}
             </span>
           )}
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className="w-[min(22rem,90vw)]">
           {bibles.map((b) => (
             <SelectItem key={b.bibleId} value={String(b.bibleId)}>
-              {b.abbr} · {b.name}
+              <span className="whitespace-normal py-1"><strong>{b.abbr}</strong> · {b.name}</span>
             </SelectItem>
           ))}
         </SelectContent>
@@ -70,10 +82,10 @@ export const BookSelector = memo(function BookSelector({
   onChange,
 }: BookSelectorProps) {
   return (
-    <div className="min-w-[190px] flex-1 md:flex-none">
+    <div className="min-w-0 flex-[1_1_7rem]">
       <p id="reader-book-label" className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Libro</p>
       <Select value={bookId ? String(bookId) : ""} onValueChange={onChange}>
-        <SelectTrigger aria-labelledby="reader-book-label" className="w-full md:w-56">
+        <SelectTrigger aria-labelledby="reader-book-label" className="w-full data-[size=default]:h-9">
           <span className="truncate text-sm">
             {currentBook ? currentBook.bookName : "Elige un libro"}
           </span>
@@ -112,10 +124,10 @@ export const ChapterSelector = memo(function ChapterSelector({
             if (v) onChange(Number(v))
           }}
         >
-          <SelectTrigger aria-labelledby="reader-chapter-label" className="w-36">
-            <span className="truncate text-sm">Capítulo {chapter}</span>
+          <SelectTrigger aria-labelledby="reader-chapter-label" className="w-20 data-[size=default]:h-9">
+            <span className="truncate text-sm">{chapter}</span>
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent className="w-36">
             {Array.from({ length: chapterCount }, (_, i) => i + 1).map((c) => (
               <SelectItem key={c} value={String(c)}>
                 Capítulo {c}

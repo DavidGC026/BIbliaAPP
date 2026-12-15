@@ -51,6 +51,7 @@ export interface JoplinNote {
 }
 
 export interface HealthStatus {
+  audio?: { ok: boolean }
   mysql: { ok: boolean; message: string }
 }
 

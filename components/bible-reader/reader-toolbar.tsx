@@ -1,6 +1,7 @@
 "use client"
 
 import { memo } from "react"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Copy, FileText, Headphones, Image as ImageIcon, Share2, Star, X } from "lucide-react"
 import type { HighlightColor } from "./verse-text"
@@ -54,31 +55,37 @@ export const ReaderToolbar = memo(function ReaderToolbar({
   onLoginRequest,
 }: ReaderToolbarProps) {
   return (
-    // En móvil se apoya por encima de `.mobile-tabbar` (bottom 12px + alto 72px
-    // + 12px de aire); desde `md` la tabbar no existe y vuelve a bottom-6.
-    <div className="fixed bottom-[calc(96px+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-background/85 backdrop-blur-md border border-border shadow-2xl rounded-full px-3 py-2 sm:px-5 sm:py-2.5 flex items-center gap-2 sm:gap-3.5 animate-in fade-in slide-in-from-bottom-4 duration-300">
-      <div className="hidden sm:flex flex-col min-w-0">
+    <div
+      role="group"
+      aria-label={`Selección de ${selectionLabel}`}
+      className={cn(
+        "pointer-events-auto max-w-[calc(100vw-1rem)] items-center gap-2 border border-border bg-background/95 px-3 py-2 shadow-xl backdrop-blur-md motion-safe:animate-in motion-safe:fade-in md:flex md:w-max md:gap-3.5 md:rounded-full md:px-5 md:py-2.5",
+        isGuest ? "flex w-max rounded-full" : "grid w-[22rem] grid-cols-[minmax(0,1fr)_auto_auto] rounded-2xl",
+      )}
+    >
+      <div className="hidden md:flex flex-col min-w-0">
         <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground leading-none mb-0.5">Selección</span>
         <span className="text-xs font-bold text-foreground truncate max-w-[150px] md:max-w-[200px]">
           {selectionLabel}
         </span>
       </div>
-      <div className="flex sm:hidden flex-col min-w-0 max-w-[70px]">
+      <div className="flex md:hidden flex-col min-w-0 max-w-[70px]">
         <span className="text-[10px] font-bold text-foreground truncate">{mobileLabel}</span>
       </div>
 
-      <div className="w-[1px] h-5 sm:h-6 bg-border" />
+      <div className="hidden h-6 w-px bg-border md:block" />
 
       {isGuest ? (
         <>
           <Button
             variant="default"
             size="sm"
+            aria-label="Copiar"
             onClick={onCopy}
             className="h-8 rounded-full text-xs font-semibold px-2 sm:px-3 gap-1 shadow-sm cursor-pointer"
           >
             <Copy className="size-3.5" />
-            <span className="hidden sm:inline">Copiar</span>
+            <span className="hidden lg:inline">Copiar</span>
           </Button>
           <Button
             variant="outline"
@@ -93,57 +100,60 @@ export const ReaderToolbar = memo(function ReaderToolbar({
       ) : (
         <>
           {/* Paleta de subrayado */}
-          <div className="flex items-center gap-1 sm:gap-1.5">
+          <div className="flex items-center gap-1.5">
             {HIGHLIGHT_PALETTE.map(({ color, className, title }) => (
               <button
                 key={color}
                 onClick={() => onHighlight(color)}
-                className={`size-4 sm:size-5 rounded-full border hover:scale-115 active:scale-90 transition-transform cursor-pointer ${className}`}
+                className={`size-5 rounded-full border hover:scale-115 active:scale-90 transition-transform cursor-pointer ${className}`}
                 title={title}
               />
             ))}
             <button
               onClick={() => onHighlight(null)}
-              className="size-4 sm:size-5 rounded-full border border-border bg-background hover:bg-muted flex items-center justify-center hover:scale-115 active:scale-90 transition-transform cursor-pointer"
+              className="size-5 rounded-full border border-border bg-background hover:bg-muted flex items-center justify-center hover:scale-115 active:scale-90 transition-transform cursor-pointer"
               title="Quitar Destacado"
             >
               <X className="size-3 text-muted-foreground" />
             </button>
           </div>
 
-          <div className="w-[1px] h-5 sm:h-6 bg-border" />
+          <div className="hidden h-6 w-px bg-border md:block" />
 
           {/* Acciones */}
-          <div className="flex items-center gap-0.5 sm:gap-1">
+          <div className="col-span-full row-start-2 flex items-center justify-evenly gap-1">
             {canShare && (
               <Button
                 variant="outline"
                 size="sm"
+                aria-label="Compartir"
                 onClick={onShare}
                 className="h-8 rounded-full text-xs font-semibold px-2 sm:px-3 gap-1 shadow-sm border-primary/20 hover:bg-primary/5 hover:text-primary cursor-pointer"
               >
                 <Share2 className="size-3.5" />
-                <span className="hidden sm:inline">Compartir</span>
+                <span className="hidden lg:inline">Compartir</span>
               </Button>
             )}
             <Button
               variant="outline"
               size="sm"
+              aria-label="Imagen"
               onClick={onOpenImageCreator}
               disabled={!canCreateImage}
               className="h-8 rounded-full text-xs font-semibold px-2 sm:px-3 gap-1 shadow-sm border-primary/20 hover:bg-primary/5 hover:text-primary cursor-pointer"
             >
               <ImageIcon className="size-3.5" />
-              <span className="hidden sm:inline">Imagen</span>
+              <span className="hidden lg:inline">Imagen</span>
             </Button>
             <Button
               variant="default"
               size="sm"
+              aria-label="Copiar"
               onClick={onCopy}
               className="h-8 rounded-full text-xs font-semibold px-2 sm:px-3 gap-1 shadow-sm cursor-pointer"
             >
               <Copy className="size-3.5" />
-              <span className="hidden sm:inline">Copiar</span>
+              <span className="hidden lg:inline">Copiar</span>
             </Button>
             {onListen && (
               <Button
@@ -151,31 +161,32 @@ export const ReaderToolbar = memo(function ReaderToolbar({
                 size="sm"
                 onClick={onListen}
                 className="h-8 rounded-full text-primary hover:text-primary hover:bg-primary/10 border-primary/20 text-xs font-semibold px-2 sm:px-3 gap-1 shadow-sm cursor-pointer"
-                title="Escuchar versículos seleccionados"
+                aria-label="Escuchar selección" title="Escuchar versículos seleccionados"
               >
                 <Headphones className="size-3.5" />
-                <span className="hidden sm:inline">Escuchar</span>
+                <span className="hidden lg:inline">Escuchar</span>
               </Button>
             )}
             <Button
               variant="outline"
               size="sm"
+              aria-label="Favorito"
               onClick={onFavorite}
               className="h-8 rounded-full text-amber-500 hover:text-amber-600 hover:bg-amber-50 border-amber-200 text-xs font-semibold px-2 sm:px-3 gap-1 shadow-sm cursor-pointer"
             >
               <Star className="size-3.5 fill-amber-500/20" />
-              <span className="hidden sm:inline">Favorito</span>
+              <span className="hidden lg:inline">Favorito</span>
             </Button>
             {onAddNote && (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={onAddNote}
-                title="Crear o ver la nota de este versículo"
+                aria-label="Nota del versículo" title="Crear o ver la nota de este versículo"
                 className="h-8 rounded-full text-emerald-600 hover:text-emerald-600 hover:bg-emerald-500/10 border-emerald-500/30 text-xs font-semibold px-2 sm:px-3 gap-1 shadow-sm cursor-pointer"
               >
                 <FileText className="size-3.5" />
-                <span className="hidden sm:inline">Nota</span>
+                <span className="hidden lg:inline">Nota</span>
               </Button>
             )}
           </div>
@@ -186,8 +197,8 @@ export const ReaderToolbar = memo(function ReaderToolbar({
         variant="ghost"
         size="icon"
         onClick={onClearSelection}
-        className="h-7 w-7 sm:h-8 sm:w-8 rounded-full text-muted-foreground hover:text-foreground cursor-pointer"
-        title="Cancelar selección"
+        className="size-8 rounded-full text-muted-foreground hover:text-foreground cursor-pointer"
+        aria-label="Cancelar selección" title="Cancelar selección"
       >
         <X className="size-4" />
       </Button>

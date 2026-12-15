@@ -12,101 +12,57 @@ type MobileReleaseInfo = {
   downloadUrl?: string
 }
 
-function isMobileBrowser(): boolean {
-  if (typeof navigator === "undefined") return false
-  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
-    navigator.userAgent,
-  )
-}
-
-function isAndroid(): boolean {
-  if (typeof navigator === "undefined") return false
-  return /Android/i.test(navigator.userAgent)
-}
-
-function formatBytes(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(0)} MB`
-}
-
 export function MobileAppBanner() {
-  const [isMobile, setIsMobile] = useState(false)
-  const [dismissed, setDismissed] = useState(true)
-
+  const [android, setAndroid] = useState(false)
+  const [visible, setVisible] = useState<string | null>(null)
   const { data } = useSWR<MobileReleaseInfo>(
-    isMobile ? "/api/mobile-release" : null,
+    android ? "/api/mobile-release" : null,
     fetcher,
     { shouldRetryOnError: false },
   )
 
   useEffect(() => {
-    setIsMobile(isMobileBrowser())
+    setAndroid(/Android/i.test(navigator.userAgent))
   }, [])
 
+  const version = data?.available ? data.version : undefined
+  const key = version ? `biblia_mobile_banner_dismissed_${version}` : null
   useEffect(() => {
-    if (!data?.available || !data.version) return
-    const key = `biblia_mobile_banner_dismissed_${data.version}`
-    setDismissed(localStorage.getItem(key) === "1")
-  }, [data?.available, data?.version])
-
-  if (!isMobile || !data?.available || dismissed) return null
-
-  function handleDownload() {
-    if (!isAndroid()) {
-      alert(
-        "La aplicación móvil de BibliaAPP solo está disponible para Android. Si usas iPhone o iPad, puedes seguir usando la versión web.",
-      )
-      return
+    if (!key) return
+    try {
+      setVisible(localStorage.getItem(key) === "1" ? null : key)
+    } catch {
+      setVisible(key)
     }
-    if (!data?.downloadUrl) return
-    window.location.href = data.downloadUrl
-  }
+  }, [key])
 
-  function handleDismiss() {
-    if (!data?.version) return
-    localStorage.setItem(`biblia_mobile_banner_dismissed_${data.version}`, "1")
-    setDismissed(true)
+  if (!key || visible !== key || !data?.downloadUrl) return null
+
+  function dismiss() {
+    setVisible(null)
+    try {
+      if (key) localStorage.setItem(key, "1")
+    } catch { /* Se conserva el cierre durante esta visita. */ }
   }
 
   return (
-    <div className="border-b border-primary/25 bg-primary/8 px-4 py-3 text-sm md:hidden">
-      <div className="flex items-start gap-3">
-        <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
-          <Smartphone className="size-4" />
-        </div>
-
-        <div className="min-w-0 flex-1 space-y-2">
-          <div>
-            <p className="font-semibold text-foreground">
-              Descarga la app de BibliaAPP
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Versión {data.version}
-              {data.size ? ` · ${formatBytes(data.size)}` : ""}
-            </p>
-            <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
-              Solo disponible para Android. En iPhone o iPad usa la versión web.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleDownload}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
-          >
-            <Download className="size-3.5" />
-            Descargar APK
-          </button>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleDismiss}
-          className="shrink-0 rounded p-1 text-muted-foreground hover:text-foreground"
-          aria-label="Cerrar aviso"
-        >
-          <X className="size-4" />
-        </button>
+    <aside aria-label="Aplicación para Android"
+      className="flex items-center gap-2 border-b border-primary/20 bg-primary/5 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] text-foreground md:hidden">
+      <Smartphone className="hidden size-5 shrink-0 text-primary min-[360px]:block" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold leading-tight">BibliaAPP para Android</p>
+        <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+          v{version}{data.size ? ` · ${Math.round(data.size / 1024 / 1024)} MiB` : ""}
+        </p>
       </div>
-    </div>
+      <a href={data.downloadUrl} aria-label={`Descargar APK de BibliaAPP ${version}`}
+        className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-full bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2">
+        <Download className="size-4" aria-hidden="true" /> APK
+      </a>
+      <button type="button" onClick={dismiss} aria-label="Cerrar aviso"
+        className="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground">
+        <X className="size-4" />
+      </button>
+    </aside>
   )
 }

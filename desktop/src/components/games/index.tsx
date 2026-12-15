@@ -25,11 +25,12 @@ const storage: GameStorage = {
 export function BibleGames({ userId, isAdmin = false, onOpenPassage }: { userId?: number; isAdmin?: boolean; onOpenPassage: OpenPassage }) {
   const session = useGamesSession({ storage, storageKey: `biblia-games-v2-${userId ?? "guest"}`, legacyKey: `biblia-games-v1-${userId ?? "guest"}`, loadContent: loadGameContent, userId, synchronize: synchronizeGameProgress })
   const [view, setView] = useState<"free" | "daily" | "review" | "week" | "editor">("free")
+  const { sync, refresh: refreshContent } = session
   useEffect(() => {
-    const refresh = () => { void session.sync(); void session.refresh() }
+    const refresh = () => { void sync(); void refreshContent() }
     window.addEventListener("focus", refresh); window.addEventListener("online", refresh)
     return () => { window.removeEventListener("focus", refresh); window.removeEventListener("online", refresh) }
-  }, [session.sync, session.refresh])
+  }, [sync, refreshContent])
   const { progress, active } = session
   const container = useRef<HTMLDivElement>(null)
   useEffect(() => { container.current?.scrollIntoView({ block: "start" }) }, [active?.mountKey, view])

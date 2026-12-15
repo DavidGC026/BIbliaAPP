@@ -25,7 +25,9 @@ export async function GET(
     }
 
     const notes = await listNotebookNotes(idNum, session.userId)
-    return NextResponse.json({ notes })
+    return NextResponse.json({ notes, userId: session.userId }, {
+      headers: { "Cache-Control": "private, no-store" },
+    })
   } catch (err) {
     return NextResponse.json(
       { error: "Error desconocido" },

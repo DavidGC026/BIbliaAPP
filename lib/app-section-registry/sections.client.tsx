@@ -145,9 +145,10 @@ function StudyHub(ctx: SectionRenderContext) {
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       <SegmentTabs tabs={tabs} active={activeMode} onChange={setMode} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className={activeMode === "reader" ? "min-h-0 flex-1" : "min-h-0 flex-1 overflow-y-auto"}>
         {activeMode === "reader" ? (
           <BibleReader
+            notebookUserId={ctx.user?.id}
             initialBookId={ctx.navBookId}
             initialChapter={ctx.navChapter}
             initialVerse={ctx.navVerse}
@@ -181,8 +182,11 @@ function StudyHub(ctx: SectionRenderContext) {
 }
 
 function NotesHub(ctx: SectionRenderContext) {
+  if (!ctx.user) return null
   return (
     <NotesSection
+      key={ctx.user.id}
+      userId={ctx.user.id}
       editingNote={ctx.notebookEditingNote}
       setEditingNote={ctx.setNotebookEditingNote}
       allowedSections={ctx.allowedSections}

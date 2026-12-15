@@ -1,7 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server"
+import { createHash } from "node:crypto"
 import { getNotebook, getNotebookNote, updateNotebookNote, deleteNotebookNote } from "@/lib/bible"
 import { getSession } from "@/lib/auth"
 import { defaultNoteTitle } from "@/lib/note-content"
+
+function noteRevision(note: { title: string; content: string }) {
+  return createHash("sha256").update(JSON.stringify([note.title, note.content])).digest("hex")
+}
 
 export async function GET(
   req: NextRequest,
@@ -23,7 +28,9 @@ export async function GET(
       return NextResponse.json({ error: "Nota no encontrada o no autorizada." }, { status: 404 })
     }
 
-    return NextResponse.json({ note })
+    return NextResponse.json({ note, userId: session.userId, revision: noteRevision(note) }, {
+      headers: { "Cache-Control": "private, no-store" },
+    })
   } catch (err) {
     return NextResponse.json(
       { error: "Error desconocido" },
@@ -51,7 +58,11 @@ export async function PUT(
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return NextResponse.json({ error: "Contenido de nota inválido." }, { status: 400 })
     }
-    const { title, content, tags, notebookId } = body
+    const { title, content, tags, notebookId, baseRevision } = body
+    if (baseRevision !== undefined && (typeof baseRevision !== "string" || !/^[a-f0-9]{64}$/.test(baseRevision) ||
+        typeof title !== "string" || typeof content !== "string" || tags !== undefined || notebookId !== undefined)) {
+      return NextResponse.json({ error: "Revisión de nota inválida." }, { status: 400 })
+    }
     if ((title !== undefined && typeof title !== "string") ||
         (content !== undefined && typeof content !== "string") ||
         (tags !== undefined && typeof tags !== "string" && (!Array.isArray(tags) || tags.some((tag: unknown) => typeof tag !== "string")))) {
@@ -83,6 +94,22 @@ export async function PUT(
       tagsStr = Array.isArray(tags) ? JSON.stringify(tags) : String(tags)
     }
 
+    // El editor web adjunta la revisión. Móvil y escritorio conservan los
+    // cambios parciales sin precondición, igual que fijar o mover desde la web.
+    if (baseRevision !== undefined && finalTitle !== undefined) {
+      const revision = noteRevision({ title: finalTitle, content })
+      const currentRevision = noteRevision(existing)
+      // Si se perdió la respuesta anterior el reintento ya está aplicado.
+      if (revision !== currentRevision) {
+        if (baseRevision !== currentRevision || !await updateNotebookNote(
+          idNum, finalTitle, content, undefined, undefined,
+          { title: existing.title, content: existing.content, userId: session.userId },
+        )) {
+          return NextResponse.json({ error: "La nota cambió en otro editor." }, { status: 409 })
+        }
+      }
+      return NextResponse.json({ ok: true, revision, notebookId: existing.notebookId })
+    }
     await updateNotebookNote(idNum, finalTitle, content, tagsStr, targetNotebookId)
     return NextResponse.json({ ok: true })
   } catch (err) {

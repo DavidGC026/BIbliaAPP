@@ -1,3 +1,4 @@
+import { mergeVerseFragments } from "@/lib/verse-fragments"
 import { NextResponse } from "next/server"
 import type { RowDataPacket } from "mysql2/promise"
 import { listAccessibleBibles } from "@/lib/bible-access"
@@ -45,14 +46,15 @@ export async function GET(req: Request) {
     }
     const unique = [...new Map(references.map(passage => [passageKey(passage), passage])).values()]
     const passages = unique.map(() => "(bv.idBook = ? AND bv.chapter = ? AND bv.verse = ?)").join(" OR ")
-    const [verses] = await getPool().query<(RowDataPacket & GameVerse)[]>(
+    const [rows] = await getPool().query<(RowDataPacket & GameVerse)[]>(
       `SELECT bv.idVerse AS id, bv.idBook AS bookId, bb.name AS bookName,
               bv.chapter, bv.verse, bv.text
        FROM bible_verses bv JOIN bible_books bb ON bb.idBook = bv.idBook
        WHERE bv.idBible = ? AND (${passages})
-       ORDER BY bv.idBook, bv.chapter, bv.verse`,
+       ORDER BY bv.idBook, bv.chapter, bv.verse, bv.idVerse`,
       [bible.bibleId, ...unique.flatMap(passage => [passage.bookId, passage.chapter, passage.verse])],
     )
+    const verses = mergeVerseFragments(rows)
     if (restored && !daily && verses.length !== unique.length) return NextResponse.json({ error: "Uno de los pasajes guardados ya no está disponible en esta versión." }, { status: 404 })
     return NextResponse.json({ bible, verses }, { headers: { "Cache-Control": "private, no-store" } })
   } catch (error) {

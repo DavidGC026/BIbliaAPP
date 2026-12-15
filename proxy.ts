@@ -42,7 +42,20 @@ function corsHeaders(request: NextRequest): Record<string, string> {
   return headers
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
+  // Next excluye /_next de las redirecciones declaradas en next.config.
+  // Sólo el host público pasa por el túnel. Las pruebas y Tauri usan otros orígenes.
+  if (request.nextUrl.pathname.startsWith("/_next/")) {
+    const host = request.headers.get("host")?.toLowerCase()
+    if (host !== "biblia2.dvguzman.com" || request.headers.get("x-forwarded-proto") !== "http") {
+      return NextResponse.next()
+    }
+    const target = new URL("https://biblia2.dvguzman.com")
+    target.pathname = request.nextUrl.pathname
+    target.search = request.nextUrl.search
+    return NextResponse.redirect(target, { status: 308, headers: { "Cache-Control": "no-store" } })
+  }
+
   const headers = corsHeaders(request)
 
   const origin = request.headers.get("origin")
@@ -68,5 +81,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/uploads/:path*"],
+  matcher: ["/api/:path*", "/uploads/:path*", "/_next/static/:path*", "/_next/image"],
 }

@@ -183,3 +183,22 @@ capacidades de la plataforma:
 
 Detalle completo en
 [`docs-mobile/38-lector-parrafos-y-referencia-viva.md`](../docs-mobile/38-lector-parrafos-y-referencia-viva.md).
+
+## Lectura de una cita compartida · 15 de diciembre de 2026
+
+La [cabecera](../components/bible-reader/index.tsx) acompaña la lectura con
+la edición, el libro y la referencia visible. El panel usa controles compactos
+también en una columna dividida de menos de 30 rem. La apertura de capítulo
+indica la edición y el número de versículos. La barra de selección con sesión
+usa dos filas en pantallas estrechas para mantener visibles todas las acciones.
+
+El documento controla el desplazamiento de **Leer**. Los contenedores
+intermedios de `app/page.tsx` y `StudyHub` permiten que la cabecera se mantenga
+visible. Cambiar de capítulo lleva al inicio. Cambiar de edición intenta
+conservar la selección y el buscador abre el versículo elegido una vez
+cargado. Véanse las [pruebas de enlaces](pwa-y-deep-links.md) y de
+[búsqueda](mejoras-uso-diario-web.md).
+
+Para probar la presentación, comparar las vistas dividida y solo Biblia a
+1024 y 1366 px. A 320 y 375 px, comprobar que se puede desplazar el capítulo,
+abrir el buscador, llegar al último versículo, copiar y cancelar la selección.

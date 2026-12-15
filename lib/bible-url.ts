@@ -16,36 +16,66 @@ export const BOOK_ID_TO_ABBR: Record<number, string> = Object.fromEntries(
 export interface ParsedPassageSlug {
   bookAbbr: string
   chapter: number
-  verse: string
+  verse?: string
   bibleAbbr?: string
 }
 
-/** Parses YouVersion-style slugs: GEN.1.4.RVR1960, 2CH.14.15.NTV, 1PE.5.10-11.RVR1960 */
+/** Admite la selección que genera el lector (16,18-20) y los enlaces USFM. */
 export function parsePassageSlug(passage: string): ParsedPassageSlug | null {
-  const parts = passage.split(".")
-  if (parts.length < 2) return null
+  const match = passage.match(/^([a-z0-9]{3})\.(\d+)(?:\.(\d+(?:-\d+)?(?:[,.]\d+(?:-\d+)?)*))?(?:\.([a-z][a-z0-9_-]*))?$/i)
+  if (!match) return null
+  const bookAbbr = match[1].toUpperCase()
+  const chapter = positiveInteger(match[2])
+  if (!BOOK_ABBR_TO_ID[bookAbbr] || !chapter) return null
+  return { bookAbbr, chapter, verse: match[3]?.replaceAll(".", ","), bibleAbbr: match[4]?.toUpperCase() }
+}
 
-  const bookAbbr = parts[0].toUpperCase()
-  const chapter = parseInt(parts[1], 10)
-  if (isNaN(chapter)) return null
+function positiveInteger(value: string | null) {
+  const n = Number(value)
+  return Number.isSafeInteger(n) && n > 0 ? n : null
+}
 
-  if (parts.length === 2) {
-    return { bookAbbr, chapter, verse: "1" }
-  }
+export function parseBiblePassageLink(query: string) {
+  const match = query.match(/\/bible\/(\d+)\/([^/?#\s]+)/i)
+  if (!match) return null
+  const bibleId = positiveInteger(match[1])
+  const slug = parsePassageSlug(match[2].replace(/%2c/gi, ","))
+  if (!bibleId || !slug) return null
+  return { ...slug, bibleId, bookId: BOOK_ABBR_TO_ID[slug.bookAbbr] }
+}
 
-  const last = parts[parts.length - 1]
-  const lastIsBibleAbbr = parts.length >= 4 && /[A-Za-z]/.test(last)
+/** Filtrar el capítulo real evita inventar números ausentes y expandir rangos arbitrarios. */
+export function selectPassage<T extends { verse: number }>(chapter: T[], selection?: string) {
+  if (!selection) return chapter
+  if (!/^\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$/.test(selection)) return []
+  const ranges = selection.split(",").map((range) => {
+    const [start, end = start] = range.split("-").map(Number)
+    return { start, end }
+  })
+  return chapter.filter(({ verse }) => ranges.some(({ start, end }) => start <= verse && verse <= end))
+}
 
-  if (lastIsBibleAbbr) {
-    return {
-      bookAbbr,
-      chapter,
-      verse: parts.slice(2, -1).join(".") || "1",
-      bibleAbbr: last.toUpperCase(),
-    }
-  }
+function normalize(str: string) {
+  return str.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "")
+}
 
-  return { bookAbbr, chapter, verse: parts.slice(2).join(".") || "1" }
+/** Admite libros numerados y referencias como «1 Pedro 5» o «Juan 3:16–18». */
+export function parseTextReference(
+  query: string,
+  books: readonly { bookId: number; bookName: string }[],
+) {
+  const match = query.trim().replace(/\s+/g, " ").match(/^((?:[1-3]\s*)?[\p{L} ]+?)\s+(\d+)(?:\s*[:,]\s*(\d+)(?:\s*[-–]\s*(\d+))?)?$/u)
+  if (!match) return null
+  const [, name, chapter, start, end] = match
+  const term = normalize(name)
+  if (!term || !positiveInteger(chapter)) return null
+
+  const bookId = books.find(b => normalize(b.bookName) === term)?.bookId
+    ?? BOOK_ABBR_TO_ID[term.toUpperCase()]
+    ?? books.find(b => normalize(b.bookName).startsWith(term))?.bookId
+    ?? books.find(b => normalize(b.bookName).includes(term))?.bookId
+  if (!bookId) return null
+  return { bookId: Number(bookId), chapter: Number(chapter), verse: start && end ? `${start}-${end}` : start as string | undefined }
 }
 
 export function buildBiblePassageUrl(options: {
@@ -86,19 +116,12 @@ export function getReaderDeepLinkFromSearch(search: string): {
     return null
   }
 
-  const bible = params.get("bible") ? parseInt(params.get("bible")!, 10) : null
-  const book = params.get("book") ? parseInt(params.get("book")!, 10) : null
-  const chapter = params.get("chapter") ? parseInt(params.get("chapter")!, 10) : null
-  const verseRaw = params.get("verse")
-  const verseMatch = verseRaw?.match(/^(\d+)/)
-  const verse = verseMatch ? parseInt(verseMatch[1], 10) : null
-
-  return {
-    bible: bible !== null && !isNaN(bible) ? bible : null,
-    book: book !== null && !isNaN(book) ? book : null,
-    chapter: chapter !== null && !isNaN(chapter) ? chapter : null,
-    verse: verse !== null && !isNaN(verse) ? verse : null,
-  }
+  const bible = positiveInteger(params.get("bible"))
+  const book = positiveInteger(params.get("book"))
+  const chapter = positiveInteger(params.get("chapter"))
+  const verse = positiveInteger(params.get("verse")?.split(/[,-]/)[0] ?? null)
+  if (!bible && !book && !chapter && !verse) return null
+  return { bible, book, chapter, verse }
 }
 
 const READER_DEEPLINK_KEY = "biblia_reader_deeplink"

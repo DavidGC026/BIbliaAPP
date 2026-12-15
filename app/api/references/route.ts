@@ -1,3 +1,4 @@
+import { joinTextRows } from "@/lib/verse-fragments"
 import { type NextRequest, NextResponse } from "next/server"
 import { getPool } from "@/lib/mysql"
 import type { RowDataPacket } from "mysql2/promise"
@@ -100,13 +101,13 @@ export async function GET(req: NextRequest) {
           AND v.idBible = ? 
       JOIN bible_books b ON b.idBook = v.idBook
       WHERE cr.vid_origen = ?
-      ORDER BY cr.votos DESC
-      LIMIT 100
+      ORDER BY cr.votos DESC, cr.vid_destino, v.idVerse
     `
 
     const [rows] = await getPool().query<CrossReferenceRow[]>(query, [bibleId, vidOrigen])
     
-    return NextResponse.json({ references: rows })
+    const references = joinTextRows(rows, (r) => [r.book_id, r.chapter, r.verse].join(":"), "text")
+    return NextResponse.json({ references: references.slice(0, 100) })
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Error desconocido" },

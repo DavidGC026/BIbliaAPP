@@ -1,6 +1,39 @@
 # Notas web — paridad con diseño móvil
 
-Documentación de los cambios (junio 2026) que alinean la sección **Notas** de la web con la app Android.
+La primera versión se publicó en junio de 2026. La descripción del editor con iframe se conserva como antecedente. El editor vigente usa [Tiptap](editor-tiptap-web.md) y el iframe sirve para la vista previa.
+
+## Guardado y recuperación · 15 de diciembre de 2026
+
+**Guardar** y **Ctrl/Cmd + S** envían la edición actual. **Guardado** indica que el servidor ya tiene ese contenido. También hay un envío tras cuatro segundos sin escribir y al ir a Leer u otra sección. **Volver a la libreta** espera la confirmación y conserva abierta la nota si falla. Tras **Reintentar**, la lista muestra el título y el resumen confirmados sin recargar la página.
+
+Si se interrumpe una edición, inicia sesión con la misma cuenta y abre **Notas → Continuar borrador** en el mismo navegador. También puedes abrir la nota desde su libreta. Revisa el texto y pulsa **Guardar** o **Descartar borrador**. Al detectar que otra sesión ya cambió la nota, el editor ofrece **Guardar copia** para conservar las dos versiones. El descarte pide confirmación y conserva la versión del servidor.
+
+### Qué se conserva y dónde
+
+- `lib/note-drafts.ts` escribe el título, HTML, identificadores, revisión y fecha del borrador pendiente en `localStorage`. Separa las claves por cuenta, nota y editor. El texto queda sin cifrar en el perfil local del navegador. Se elimina al confirmar la misma edición, al descartarla o al eliminar la nota. El cierre voluntario de sesión intenta sincronizar y pide confirmación antes de descartar borradores restantes.
+- `lib/notebook-writer.ts` mantiene una petición por editor. Si se escribe mientras llega la respuesta, el siguiente envío usa el texto más reciente y la revisión confirmada. Al ocultar o cerrar la página se intenta guardar. Para solicitudes menores de 60 KiB se usa `keepalive`. Mientras haya cambios pendientes se solicita el aviso nativo de cierre. Su presentación y la finalización de una petición dependen del navegador.
+- Si el navegador bloquea la escritura local o agota su cuota, la cabecera avisa. Hay que mantener la página abierta hasta confirmar **Guardado**. Borrar los datos del sitio o cerrar una ventana privada puede eliminar el borrador. La recuperación tras reiniciar requiere conexión para autenticar la cuenta y abrir la nota.
+- `components/notes/use-notebook-editor.ts` vuelve a cargar el detalle al abrir y separa las listas de SWR por cuenta y libreta. `NotesSection` mantiene montado el panel al entrar en el editor. `app/page.tsx` recuerda la selección mediante identificadores y la descarta al cerrar sesión.
+- `components/notes/editor-shell/` presenta el estado y las opciones de recuperación. El botón conserva su texto en pantallas estrechas. El editor informa del contenido con cada cambio de Tiptap, de modo que guardar desde la vista previa conserva el HTML.
+
+### API y concurrencia
+
+Las lecturas de libretas, notas y detalle incluyen `userId` y se sirven con `Cache-Control: private, no-store`. El detalle incluye `revision`, un SHA-256 de título y contenido. El editor envía ambos campos y `baseRevision` al hacer `PUT /api/notebooks/notes/:id`. La ruta revisa el propietario y la versión. `lib/bible.ts` comprueba título y HTML byte a byte dentro del mismo `UPDATE` para cubrir dos guardados en el mismo segundo. Si otra sesión se adelantó, devuelve 409. Si la edición solicitada ya coincide, confirma sin duplicar la escritura.
+
+La precondición es opcional para conservar la compatibilidad de los clientes instalados. Fijar o mover sigue usando cambios parciales y el editor conserva esas propiedades. Los clientes antiguos que envían texto sin revisión siguen pudiendo reemplazarlo. El formato del HTML y el esquema de MySQL se mantienen.
+
+### Pruebas de regresión
+
+Ejecuta `npm run check:notes`. Las pruebas de React y SWR sustituyen el documento Tiptap por un control que entrega HTML. `npm run check:editor` cubre el formato enriquecido.
+
+1. Escribe y cambia de inmediato a **Leer**. Vuelve antes de que llegue la respuesta, escribe más y verifica que se conserva el último texto.
+2. Activa la vista previa, simula un 503 al volver a la libreta y usa **Reintentar**. Comprueba el título y el resumen en la lista.
+3. Interrumpe el envío y recarga o cierra la pestaña. Vuelve con la misma cuenta, revisa el borrador y guárdalo. Verifica que otra cuenta no pueda abrirlo.
+4. Abre la nota en dos pestañas antes de editar. Guarda textos distintos y confirma que la segunda ofrece una copia. Prueba también con la cuota local agotada.
+
+---
+
+# Antecedentes · junio de 2026
 
 ---
 
@@ -50,7 +83,7 @@ La pestaña **Notas** del menú web ahora replica la estructura y el editor de l
 
 ---
 
-## Cómo funciona el editor enriquecido
+## Editor enriquecido original de junio
 
 1. `NoteRichEditor` monta un `<iframe>` con `srcDoc` generado por `getEditorHtml()`.
 2. El iframe incluye la barra de formato **dentro** del HTML (negrita, tamaños, colores, listas, tablas).
@@ -210,7 +243,7 @@ Recarga el navegador con **Ctrl+Shift+R** en https://biblia2.dvguzman.com → me
 - El lector bíblico (`components/bible-reader`) sigue usando `NotebookSidebar` directamente en el panel lateral, sin pestañas.
 - La publicación de notas al feed de comunidad se retiró del editor web para igualar la UX móvil (solo Guardar / Borrar).
 - La inserción de referencias cruzadas se retiró de los editores web y mobile por decisión de producto. La consulta de referencias del lector/área de estudio permanece disponible; el contenido que ya estaba insertado en notas no se modifica.
-- La web ahora tiene autoguardado silencioso tras unos segundos sin escribir y solicita el HTML actual del iframe antes del guardado manual.
+- El autoguardado actual usa el HTML comunicado por Tiptap. El comportamiento del iframe original se describe arriba como antecedente.
 - El móvil ya no manda imágenes en base64: cuando inserta una foto sin conexión la deja como Data URI temporalmente, pero la sube y sustituye por su URL de `/uploads/` antes de guardar el contenido, así que `bible_notebook_notes.content` deja de recibir megas de base64 desde la app. La web nunca generó base64 (si la subida falla, avisa y no inserta). Detalle en [`docs-mobile/21-insercion-y-edicion-de-imagenes.md`](../docs-mobile/21-insercion-y-edicion-de-imagenes.md) §16.
 - Los bloques insertados (versículo, diccionario, tabla) viven en `lib/note-editor-blocks.ts`, espejo del módulo móvil. La barra del bloque tiene dos filas: las acciones comunes (↑ ↓ Copiar Cortar Eliminar) y las del tipo; la tabla aporta **+ Fila / − Fila / + Col / − Col**, así que ya se puede cambiar el tamaño de una tabla después de insertarla (hasta 10 × 20, sin dejarla sin filas ni columnas). Las tablas de notas antiguas estrenan esos botones al abrirlas, porque la reparación rehace las barras con formato anterior. Incluye la reparación de bloques que el motor del `contenteditable` rompía al borrar justo encima o debajo (se perdía la barra de botones y el bloque quedaba inservible) y el borrado en dos pasos: la primera pulsación selecciona el bloque, la segunda lo elimina completo. Detalle y pruebas en [`docs-mobile/29-notas-bloques-de-contenido.md`](../docs-mobile/29-notas-bloques-de-contenido.md); verificación con `node scripts/test_note_blocks.cjs`.
 
@@ -220,11 +253,11 @@ Todo cambio que afecte código web debe actualizar o crear documentación dentro
 
 ---
 
-*Última revisión: julio 2026.*
+*Fin de la descripción del editor original.*
 
 ## Correcciones de guardado — 2026-10-30
 
-`NotebookSidebar` registra la revisión del borrador y serializa el guardado. Una respuesta atrasada no sustituye lo escrito mientras la petición estaba en curso; los cambios nuevos siguen pendientes. La respuesta actualiza la caché del detalle para que SWR no reponga una versión anterior. Si falla al volver a la libreta, el editor permanece abierto con el texto y un aviso para reintentar.
+En octubre se serializaron los envíos y se protegió la edición frente a respuestas tardías. La versión de diciembre amplía esa protección a la navegación y la recarga.
 
 `PUT /api/notebooks/notes/:id` admite cambios parciales. Fijar etiquetas o mover una nota actualiza únicamente esos campos, sin volver a escribir título o contenido de una tarjeta antigua. Los tipos inválidos devuelven 400 y la libreta destino debe pertenecer a la misma cuenta. Se conserva la posibilidad de vaciar expresamente el contenido.
 

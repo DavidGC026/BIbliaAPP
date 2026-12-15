@@ -1,6 +1,6 @@
 # Editor de notas Tiptap en web
 
-Fecha: 28 de julio de 2026
+Publicado el 28 de julio de 2026. Actualizado el 15 de diciembre de 2026.
 
 La web dejó de editar notas con `contentEditable` + `execCommand` y usa Tiptap
 3, igual que mobile y el editor nuevo de desktop. La vista previa permanece
@@ -11,7 +11,7 @@ se descarga al entrar a editar una nota.
 ## Contrato compatible
 
 `NotebookNote.content` continúa guardando **HTML**. No hay migración de base de
-datos ni cambios en las APIs. El esquema reconoce y conserva:
+datos. La API admite una revisión opcional para evitar conflictos. El esquema reconoce y conserva:
 
 - `blockquote.biblia-verse-quote` como `verseBlock` atómico;
 - `aside.biblia-dict-entry` como `dictionaryBlock` atómico;
@@ -108,11 +108,8 @@ pulgar y el espacio vertical cuando aparece el teclado.
 
 ## Archivos anfitriones
 
-- `components/note-rich-editor.tsx` conserva `NoteContent` para lectura y
-  expone `NoteRichEditorHandle.getHtml()` para guardado/autoguardado sin mover
-  el foco.
-- `components/notebook-sidebar.tsx` sigue siendo responsable de título,
-  modales de versículo/diccionario, estado sucio y persistencia.
+- `components/note-rich-editor.tsx` conserva `NoteContent` para lectura. Tiptap comunica el HTML al cambiar el documento, antes de la vista previa o de salir.
+- `components/notebook-sidebar.tsx` gestiona el título y los modales de inserción. El guardado y la recuperación se delegan a `components/notes/use-notebook-editor.ts` y `lib/notebook-writer.ts`. Consulta [guardado y recuperación](notas-web-paridad-movil.md) para los casos de recarga, conflictos y reintentos.
 - `components/notes/editor-shell/note-editor-header.tsx` contiene la cabecera
   compacta compartida por los layouts responsive.
 - `app/globals.css` contiene los estilos del documento, tablas, nodos atómicos

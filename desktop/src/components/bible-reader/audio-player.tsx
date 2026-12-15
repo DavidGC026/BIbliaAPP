@@ -19,7 +19,7 @@ export function BibleAudioPlayer({
   onClose,
 }: AudioPlayerProps) {
   const {
-    isPlaying, isPaused, currentVerseIndex, rate, isMuted, engine, error,
+    isPlaying, isPaused, currentVerseIndex, rate, isMuted, engine, error, preparing, usingBackup,
     kokoroVoices, selectedKokoroVoice, browserVoices, selectedBrowserVoice,
     play: handleStart, pause, stop: stopPlayback, next: handleSkipNext,
     previous: handleSkipPrev, setRate: handleSpeedChange, setMuted,
@@ -30,21 +30,22 @@ export function BibleAudioPlayer({
   const currentVerse = verses[currentVerseIndex];
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[95%] max-w-2xl animate-fade-in">
+    <div role="region" aria-label="Lectura en voz alta" className="pointer-events-auto w-[95%] max-w-2xl animate-fade-in">
       <div className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-card/95 p-4 shadow-2xl backdrop-blur-md">
         {/* Header & Controls */}
-        <div className="flex items-center justify-between gap-2 border-b border-border/40 pb-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <div className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <Icon name="volume" size={16} />
             </div>
             <div className="min-w-0">
-              <p className="font-semibold text-xs text-foreground truncate">
+              <p className="font-serif text-lg font-semibold text-foreground truncate">
                 {chapterLabel}
               </p>
-              <p className="text-[11px] text-muted-foreground truncate">
+              <p className="text-xs tabular-nums text-muted-foreground truncate">
                 {currentVerse ? `Versículo ${currentVerse.verse}` : "Listo"}
-                {engine === "kokoro" ? " · IA Neuronal" : " · Voz del sistema"}
+                {verses.length > 1 && ` · ${currentVerseIndex + 1} de ${verses.length}`}
+                {engine === "kokoro" ? " · En línea" : " · Voz del sistema"}
               </p>
             </div>
           </div>
@@ -55,8 +56,10 @@ export function BibleAudioPlayer({
               {SPEED_OPTIONS.map((speed) => (
                 <button
                   key={speed}
+                  aria-pressed={rate === speed}
+                  aria-label={`Velocidad ${speed}`}
                   onClick={() => handleSpeedChange(speed)}
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+                  className={`rounded px-1.5 py-0.5 min-h-8 text-xs font-semibold transition-colors ${
                     rate === speed
                       ? "bg-primary text-primary-foreground shadow-sm"
                       : "text-muted-foreground hover:text-foreground"
@@ -93,6 +96,12 @@ export function BibleAudioPlayer({
           </div>
         </div>
 
+        <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-muted">
+          <div className="h-full bg-primary motion-safe:transition-[width]" style={{ width: `${currentVerse ? 100 * (currentVerseIndex + 1) / verses.length : 0}%` }} />
+        </div>
+        {(preparing || usingBackup) && !error && <p role="status" className="text-xs text-muted-foreground">
+          {preparing ? "Preparando lectura…" : "Continúa con la voz del sistema."}
+        </p>}
         {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
         {/* Playback Controls & Voice Selector */}
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -200,17 +209,17 @@ export function BibleAudioPlayer({
             {engine === "browser" && browserVoices.length > 0 && (
               <select
                 aria-label="Voz de lectura"
-                value={selectedBrowserVoice?.name || ""}
+                value={selectedBrowserVoice?.voiceURI || ""}
                 onChange={(e) => {
                   const voice = browserVoices.find(
-                    (v) => v.name === e.target.value,
+                    (v) => v.voiceURI === e.target.value,
                   );
                   if (voice) setSelectedBrowserVoice(voice);
                 }}
                 className="max-w-[160px] truncate rounded-lg border border-border bg-background px-2 py-1 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
               >
                 {browserVoices.map((v) => (
-                  <option key={v.name} value={v.name}>
+                  <option key={v.voiceURI} value={v.voiceURI}>
                     {v.name}
                   </option>
                 ))}

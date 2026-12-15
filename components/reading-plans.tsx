@@ -77,7 +77,7 @@ export function ReadingPlans({ onSelectReading, streakCount }: ReadingPlansProps
   )
 
   const plans = plansData?.plans ?? []
-  const userPlans = plansData?.userPlans ?? []
+  const userPlans = React.useMemo(() => plansData?.userPlans ?? [], [plansData?.userPlans])
   const devotionals = devData?.devotionals ?? []
 
   const [activeSubTab, setActiveSubTab] = useState<"my-plans" | "devotionals" | "all-plans">("my-plans")

@@ -6,6 +6,10 @@ Porta al móvil cinco capacidades que ya existían en la web. Los comentarios b�
 
 ## Audio en el lector
 
+En 4.5.3, `mobile/lib/verseAudio.ts` controla la locución en curso. Si Kokoro tarda más de diez segundos o falla la reproducción, intenta leer el mismo versículo con la voz instalada. La barra indica cuándo está preparando el audio y cuál es el versículo actual. Al pausar la síntesis de Android, la reanudación empieza por la frase en curso. Detener o cerrar invalida las llamadas pendientes. Si ambos motores fallan, el reproductor indica el problema.
+
+Para probar los cuatro escenarios de espera, pausa y cancelación, ejecutar `node --test scripts/test_verse_audio.cjs` en `mobile/`.
+
 - Panel `BibleAudioPlayer`: reproduce versículo a versículo.
 - Si Kokoro responde en `/api/tts?info=voices`, usa MP3 neuronal (`expo-audio`).
 - Si no, cae a `expo-speech` (voz del dispositivo).

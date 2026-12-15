@@ -29,7 +29,7 @@ export const DEFAULT_EDITOR_COLORS = [
   "#EC4899",
 ]
 
-export function getNoteEditorColors(): NoteEditorColors {
+export function getNoteEditorColors(theme?: string): NoteEditorColors {
   if (typeof document === "undefined") {
     return {
       text: "#3D3835",
@@ -48,8 +48,9 @@ export function getNoteEditorColors(): NoteEditorColors {
   const read = (name: string, fallback: string) =>
     getComputedStyle(root).getPropertyValue(name).trim() || fallback
 
-  const activeTheme =
-    Object.keys(PRIMARY_EXTRAS).find(name => root.classList.contains(name)) ?? "light"
+  const activeTheme = theme && Object.hasOwn(PRIMARY_EXTRAS, theme)
+    ? theme
+    : Object.keys(PRIMARY_EXTRAS).find(name => root.classList.contains(name)) ?? "light"
   const isDark = (DARK_THEMES as readonly string[]).includes(activeTheme)
   const extras = PRIMARY_EXTRAS[activeTheme]
 

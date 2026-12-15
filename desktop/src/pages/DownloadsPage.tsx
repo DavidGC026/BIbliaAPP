@@ -46,11 +46,12 @@ export function DownloadsPage() {
   const action = useAsyncAction();
   const refresh = useCallback(async () => {
     const versions = await repo.repoListBiblesWithStatus();
+    setError(undefined);
     setBibles(versions);
     setBibleId((current) =>
       versions.some((bible) => bible.bibleId === current)
         ? current
-        : (versions[0]?.bibleId ?? 0),
+        : (versions.find(b => b.downloaded)?.bibleId ?? versions[0]?.bibleId ?? 0),
     );
     if (native) {
       const [dict, refs, saved] = await Promise.all([
@@ -183,6 +184,12 @@ export function DownloadsPage() {
       )}
       <section className="space-y-4">
         <h2 className="section-title">Versiones de la Biblia</h2>
+        {!loading && !bibles.length && (
+          <div className="space-y-3">
+            {error == null && <p>No hay versiones disponibles.</p>}
+            <Button variant="outline" onClick={() => void action.run(refresh)}>Reintentar</Button>
+          </div>
+        )}
         <div className="divide-y divide-border rounded-2xl border border-border bg-card">
           {bibles.map((bible) => (
             <div

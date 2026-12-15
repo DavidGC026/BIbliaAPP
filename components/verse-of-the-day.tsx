@@ -46,7 +46,7 @@ import { VerseImageCreator } from "@/components/verse-image-creator"
 
 export function VerseOfTheDay() {
   const { data: biblesData } = useSWR<{ bibles: BibleVersion[]; defaultBibleId: number | null }>("/api/bibles", fetcher)
-  const bibles = biblesData?.bibles ?? []
+  const bibles = React.useMemo(() => biblesData?.bibles ?? [], [biblesData?.bibles])
   
   const [selectedBibleId, setSelectedBibleId] = useState<number>(0)
   const [isImageModalOpen, setIsImageModalOpen] = useState(false)

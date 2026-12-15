@@ -4,6 +4,8 @@ import * as React from "react"
 import { useState, useEffect, useCallback } from "react"
 import useSWR from "swr"
 import { fetcher } from "@/lib/fetcher"
+import type { NoteSelection } from "@/lib/note-drafts"
+import { prepareNotebookLogout } from "@/lib/notebook-writer"
 import { AuthModal } from "@/components/auth-modal"
 import { ConnectionBanner } from "@/components/connection-banner"
 import { MobileAppBanner } from "@/components/mobile-app-banner"
@@ -17,7 +19,7 @@ import { AppIcon } from "@/components/ui/app-icon"
 import { SectionNavLink } from "@/components/navigation/section-nav-link"
 import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { loadReaderDeepLink, lockReaderDeepLink, isReaderDeepLinkLocked } from "@/lib/bible-url"
+import { loadReaderDeepLink, lockReaderDeepLink, unlockReaderDeepLink, isReaderDeepLinkLocked } from "@/lib/bible-url"
 import { loadPendingGroupJoin, clearPendingGroupJoin } from "@/lib/group-invite"
 import { GUEST_SECTIONS, resolveAllowedSections } from "@/lib/app-sections"
 import { buildAppSectionUrl, parseAppSection } from "@/lib/app-section-url"
@@ -26,11 +28,6 @@ import {
   buildAppNavItems,
   getNavGroupOrder,
 } from "@/lib/app-section-registry/index.client"
-
-function getInitialDeepLink() {
-  if (typeof window === "undefined") return null
-  return loadReaderDeepLink()
-}
 
 // Deep link al diccionario: /?strong=G25
 function hasStrongDeepLink() {
@@ -95,12 +92,12 @@ export default function Page() {
     const requestedSection = parseAppSection(window.location.search)
     if (requestedSection) setActiveTabState(requestedSection)
     else if (hasStrongDeepLink()) setActiveTabState("dictionary")
-    else if (getInitialDeepLink() || isReaderDeepLinkLocked()) setActiveTabState("reading")
   }, [])
 
   const updateSection = useCallback((section: string, historyMode: "push" | "replace") => {
     setActiveTabState(section)
     if (typeof window === "undefined") return
+    if (section !== "reading") unlockReaderDeepLink()
     const url = buildAppSectionUrl(window.location.pathname, window.location.search, section)
     window.history[historyMode === "push" ? "pushState" : "replaceState"](null, "", url)
   }, [])
@@ -123,27 +120,16 @@ export default function Page() {
   }, [])
 
   // Direct reader navigation state (from Search page or shared links)
-  const [navBookId, setNavBookId] = useState<number | null>(() => getInitialDeepLink()?.book ?? null)
-  const [navChapter, setNavChapter] = useState<number | null>(() => getInitialDeepLink()?.chapter ?? null)
-  const [navVerse, setNavVerse] = useState<number | null>(() => getInitialDeepLink()?.verse ?? null)
-  const [navBibleId, setNavBibleId] = useState<number | null>(() => getInitialDeepLink()?.bible ?? null)
-  const [hasPendingDeepLink, setHasPendingDeepLink] = useState(
-    () => !!getInitialDeepLink() || isReaderDeepLinkLocked(),
-  )
-
-  const [pendingGroupJoinCode, setPendingGroupJoinCode] = useState<string | null>(() => {
-    if (typeof window === "undefined") return null
-    return loadPendingGroupJoin()
-  })
-  const [showGroupJoinModal, setShowGroupJoinModal] = useState(() => {
-    if (typeof window === "undefined") return false
-    return !!loadPendingGroupJoin()
-  })
+  const [navBookId, setNavBookId] = useState<number | null>(null)
+  const [navChapter, setNavChapter] = useState<number | null>(null)
+  const [navVerse, setNavVerse] = useState<number | null>(null)
+  const [navBibleId, setNavBibleId] = useState<number | null>(null)
+  const [pendingGroupJoinCode, setPendingGroupJoinCode] = useState<string | null>(null)
+  const [showGroupJoinModal, setShowGroupJoinModal] = useState(false)
   const [navGroupId, setNavGroupId] = useState<number | null>(null)
 
   const applyDeepLink = useCallback((deepLink: NonNullable<ReturnType<typeof loadReaderDeepLink>>) => {
     lockReaderDeepLink()
-    setHasPendingDeepLink(true)
     replaceActiveTab("reading")
     if (deepLink.bible != null) setNavBibleId(deepLink.bible)
     if (deepLink.book != null) setNavBookId(deepLink.book)
@@ -152,18 +138,16 @@ export default function Page() {
   }, [replaceActiveTab])
 
   // Separated Notebook Tab States
-  const [notebookEditingNote, setNotebookEditingNote] = useState<{ id: number; title: string; content: string; tags?: string } | null>(null)
+  const [notebookEditingNote, setNotebookEditingNote] = useState<NoteSelection | null>(null)
 
   // Mobile navigation bottom sheet state
   const [showMobileMore, setShowMobileMore] = useState(false)
 
   // Desktop sidebar collapsed state (persisted in localStorage)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("sidebar_collapsed") === "true"
-    }
-    return false
-  })
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  useEffect(() => {
+    setSidebarCollapsed(localStorage.getItem("sidebar_collapsed") === "true")
+  }, [])
 
   const toggleSidebar = useCallback(() => {
     setSidebarCollapsed(prev => {
@@ -190,7 +174,7 @@ export default function Page() {
     setShowGroupJoinModal(false)
     setNavGroupId(groupId)
     setActiveTab("groups")
-  }, [])
+  }, [setActiveTab])
 
   const handleCloseGroupJoinModal = useCallback(() => {
     clearPendingGroupJoin()
@@ -252,7 +236,9 @@ export default function Page() {
   async function handleLogout() {
     if (!confirm("¿Estás seguro de cerrar sesión?")) return
     try {
+      if (user && !await prepareNotebookLogout(user.id)) return
       await fetch("/api/auth/logout", { method: "POST" })
+      setNotebookEditingNote(null)
       localStorage.removeItem("biblia_token")
       mutate(undefined, { revalidate: true })
     } catch (err) {
@@ -275,11 +261,11 @@ export default function Page() {
     setNavChapter(null)
     setNavVerse(null)
     setNavBibleId(null)
-    setHasPendingDeepLink(false)
+    unlockReaderDeepLink()
   }
 
-  // Pantalla de carga solo para deep links al lector (evita flash incorrecto)
-  if (isResolvingSession && hasPendingDeepLink) {
+  // Misma pantalla en SSR y al hidratar. No montar rutas privadas hasta conocer la sesión.
+  if (isResolvingSession) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-background text-muted-foreground">
         <Loader2 className="size-10 animate-spin text-primary mb-4" />
@@ -317,7 +303,7 @@ export default function Page() {
     ? APP_NAV_ITEMS.filter(item => !guestDirectIds.includes(item.id))
     : showMoreButton ? desktopNavItems.filter((item) => !mobileDirectItems.some((direct) => direct.id === item.id)) : []
 
-  const activeLabel = APP_NAV_ITEMS.find(item => item.id === activeTab)?.label ?? "Estudio"
+  const activeLabel = APP_NAV_ITEMS.find(item => item.id === activeTab)?.label ?? (activeTab === "search" ? "Búsqueda" : "Estudio")
 
   return (
     <main className="mobile-app-shell min-h-[100dvh] bg-background flex flex-col md:min-h-screen md:flex-row">
@@ -651,8 +637,10 @@ export default function Page() {
       </div>
 
       {/* Page Content Area */}
-      <div className={cn("mobile-content-frame flex-1 flex flex-col min-h-[100dvh] overflow-hidden pb-[calc(96px+env(safe-area-inset-bottom))] md:min-h-screen md:pb-0 transition-all duration-300 ease-in-out", sidebarCollapsed ? "md:pl-[60px]" : "md:pl-64")}>
-        <div className="mobile-web-content flex-grow overflow-y-auto p-0 md:p-6">
+      <div className={cn("mobile-content-frame flex-1 flex flex-col min-h-[100dvh] min-w-0 pb-[calc(96px+env(safe-area-inset-bottom))] md:min-h-screen md:pb-0 transition-all duration-300 ease-in-out", activeTab === "reading" ? "overflow-clip" : "overflow-hidden", sidebarCollapsed ? "md:pl-[60px]" : "md:pl-64")}>
+        {/* En Leer se desplaza el documento. Un contenedor intermedio con overflow:auto
+            impediría que la cabecera se mantuviera visible al bajar al pasaje. */}
+        <div className={cn("mobile-web-content flex-grow p-0 md:p-6", activeTab !== "reading" && "overflow-y-auto")}>
           <AppSectionOutlet
             activeTab={activeTab}
             isGuest={isGuest}
@@ -666,7 +654,7 @@ export default function Page() {
             navBibleId={navBibleId}
             handleClearNavValues={handleClearNavValues}
             handleSelectVerse={handleSelectVerse}
-            notebookEditingNote={notebookEditingNote}
+            notebookEditingNote={notebookEditingNote?.userId === user?.id ? notebookEditingNote : null}
             setNotebookEditingNote={setNotebookEditingNote}
             navGroupId={navGroupId}
             handleClearNavGroupId={handleClearNavGroupId}

@@ -49,12 +49,12 @@ Los devocionales recientes ya existían en la web.
   `localStorage` (`biblia_search_history`), sin duplicados
   (case-insensitive).
 - [`components/search-advanced.tsx`](../components/search-advanced.tsx) —
-  chips de **Búsquedas recientes** entre el formulario y los resultados:
-  tocar un chip repite la búsqueda, la `×` quita una entrada y **Borrar todo**
+  chips de **Búsquedas recientes** debajo del formulario antes de enviar una consulta.
+  Tocar un chip repite la búsqueda, la `×` quita una entrada y **Borrar todo**
   vacía el historial. Cada búsqueda exitosa se registra.
 - Nota: el buscador interno del lector
   ([`components/bible-reader/reader-search.tsx`](../components/bible-reader/reader-search.tsx))
-  ya tenía su propio historial (`recent_searches`); se dejó como está.
+  conserva su propio historial (`recent_searches`).
 
 ### 4. Acciones rápidas configurables
 
@@ -144,3 +144,38 @@ La inicialización de tablas (`lib/once-async.ts`) comparte su registro entre lo
 - En el APK instalado sobre la versión anterior: lectura de Génesis, búsqueda de Juan 3:16, juego con seis respuestas y continuación tras forzar el cierre. Sin excepciones fatales durante estos flujos. No se probó en un teléfono físico.
 
 Los recibos de publicación y Telegram, informes npm, capturas y resultados de pruebas están en `/root/biblia-audit-20261030/` del servidor `completa`. El desarrollo tenía cambios previos sin confirmar: se conservaron y no se hizo commit ni push de esta revisión.
+
+## Búsqueda y cambio de edición · 15 de diciembre de 2026
+
+**Buscar en la Biblia** permite probar una palabra, un capítulo o una cita
+desde los ejemplos. Al cambiar de edición se repite la consulta enviada.
+Modificar el texto retira los resultados anteriores. **Leer capítulo** abre
+la edición que figura junto al resultado. Los versículos de una referencia
+comparten cabecera y se distinguen por sus números al margen.
+
+- [El formulario](../components/search-advanced.tsx) usa la edición autorizada
+  predeterminada y comparte [selector](../components/bible-reader/version-selector.tsx)
+  y [consulta](../components/bible-reader/verse-search.tsx) con el lector.
+  SWR distingue la versión, el texto y la preferencia de edición de los enlaces.
+  El buscador del lector descarta la lista anterior durante los 400 ms de
+  espera al teclear.
+- [GET /api/search](../app/api/search/route.ts) devuelve el capítulo o rango
+  completo si reconoce una referencia. Una referencia ausente produce una lista
+  vacía. La búsqueda por palabras conserva un máximo de 150 versículos y marca
+  `hasMore` cuando hay más. `total` cuenta los elementos devueltos.
+- La respuesta indica `bibleId` y `bibleAbbr`. En una URL de pasaje prevalece
+  su propia edición. Cambiarla manualmente añade `version=selected` al API para
+  usar la edición de `bible`. Se comprueban los permisos de ambas ediciones.
+
+Ejecutar `npm run check:reader-search` con Node 24. Las pruebas usan datos
+simulados, incluidas respuestas que llegan en orden inverso. Para comprobar
+los datos reales, buscar `Salmos 119` y abrir el 176. Buscar `Juan 3:16`,
+cambiar RVR1960 por NTV y abrir **Leer capítulo**. El texto y el nombre
+de la edición deben coincidir en ambas pantallas.
+
+## Verificación y navegación del 15 de diciembre de 2026
+
+- El navegador muestra la marca BibliaAPP y utiliza el origen configurado para las imágenes de los enlaces compartidos. El tema de instalación web sigue la paleta del lector.
+- El aviso de descarga en Android ocupa una sola fila y se cierra por versión. En iOS se puede leer sin que aparezca un botón de instalación de Android.
+- En la raíz, `npm run lint -- --max-warnings 0` revisa los archivos TypeScript de la web, el proxy y la configuración. Las pruebas locales funcionan sin `.env.local`. La verificación del corpus real requiere una copia de las tablas bíblicas y del diccionario, incluida `bible_dictionary_entries`.
+- Las listas del lector, notas y estadísticas mantienen una referencia estable durante la carga. El editor obtiene la paleta del tema activo. Los eventos de audio se cancelan al cerrar o cambiar de pasaje y el guardado de partidas usa la hora de la sesión activa.

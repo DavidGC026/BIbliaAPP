@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation"
 import useSWR from "swr"
 import { Button } from "@/components/ui/button"
 import { fetcher } from "@/lib/fetcher"
-import { buildBiblePassageUrl, BOOK_ID_TO_ABBR } from "@/lib/bible-url"
+import { buildBiblePassageUrl, BOOK_ID_TO_ABBR, getReaderDeepLinkFromSearch, selectPassage } from "@/lib/bible-url"
 import { loadLastReading, saveLastReading } from "@/lib/reader-state"
 import type { Book, Verse, NoteLink, BibleVersion } from "@/lib/types"
 import { NotePanel } from "../note-panel"
@@ -13,7 +13,7 @@ import { NotebookSidebar } from "../notebook-sidebar"
 import { VerseImageCreator } from "../verse-image-creator"
 import { FileText, ChevronLeft, ChevronRight, Search, SlidersHorizontal, Headphones } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { insertHtmlIntoNoteContent } from "@/lib/note-content"
+import type { NoteSelection } from "@/lib/note-drafts"
 import { VerseText, type HighlightColor } from "./verse-text"
 import { InterlinearSuperscription } from "./interlinear-panel"
 import type { VerseCommentaryEntry as ChapterCommentary } from "./verse-commentary"
@@ -36,6 +36,7 @@ import {
 const bookAbbrMap = BOOK_ID_TO_ABBR
 
 export interface BibleReaderProps {
+  notebookUserId?: number
   initialBookId?: number | null
   initialChapter?: number | null
   initialVerse?: number | null
@@ -76,6 +77,7 @@ function formatVerseRange(versesList: number[]): string {
  * Este componente solo gestiona estado compartido, SWR y los handlers.
  */
 export function BibleReader({
+  notebookUserId,
   initialBookId,
   initialChapter,
   initialVerse,
@@ -86,29 +88,35 @@ export function BibleReader({
   onLoginRequest,
 }: BibleReaderProps = {}) {
   const searchParams = useSearchParams()
-  const paramsAppliedRef = useRef(false)
-  const skipClearSelectionRef = useRef(false)
-  const isFirstRender = useRef(true)
+  const [initialized, setInitialized] = useState(false)
+  const [destination, setDestination] = useState<{ selection: string; select: boolean } | "start" | null>(null)
+  const readerStart = useRef<HTMLDivElement>(null)
+  const [notice, setNotice] = useState("")
 
   // ---------------------------------------------------------------- Datos
-  const { data: biblesData, isLoading: biblesLoading } = useSWR<{ bibles: BibleVersion[]; defaultBibleId: number | null }>(
+  const { data: biblesData, isLoading: biblesLoading, error: biblesError, mutate: retryBibles } = useSWR<{ bibles: BibleVersion[]; defaultBibleId: number | null }>(
     "/api/bibles",
     fetcher,
   )
-  const bibles = biblesData?.bibles ?? []
+  const bibles = useMemo(() => biblesData?.bibles ?? [], [biblesData?.bibles])
   const [bibleId, setBibleId] = useState<number>(0)
 
   useEffect(() => {
-    if (bibles.length > 0 && !bibles.some((bible) => Number(bible.bibleId) === bibleId)) {
+    if (initialized && bibles.length > 0 && !bibles.some((bible) => Number(bible.bibleId) === bibleId)) {
+      if (bibleId) setNotice("La versión solicitada no está disponible. Se muestra la versión predeterminada.")
       setBibleId(biblesData?.defaultBibleId ?? Number(bibles[0].bibleId))
     }
-  }, [bibleId, bibles, biblesData?.defaultBibleId])
+  }, [initialized, bibleId, bibles, biblesData?.defaultBibleId])
 
-  const { data: booksData } = useSWR<{ books: Book[] }>(
-    bibleId ? `/api/books?bible=${bibleId}` : null,
+  const currentBible = useMemo(
+    () => bibles.find((b) => Number(b.bibleId) === bibleId) ?? null,
+    [bibles, bibleId],
+  )
+  const { data: booksData, isLoading: booksLoading, error: booksError, mutate: retryBooks } = useSWR<{ books: Book[] }>(
+    currentBible ? `/api/books?bible=${bibleId}` : null,
     fetcher,
   )
-  const books = booksData?.books ?? []
+  const books = useMemo(() => booksData?.books ?? [], [booksData?.books])
 
   // ---------------------------------------------------------- Navegación
   const [bookId, setBookId] = useState<number | null>(1)
@@ -119,10 +127,6 @@ export function BibleReader({
   const currentBook = useMemo(
     () => books.find((b) => Number(b.bookId) === bookId) ?? null,
     [books, bookId],
-  )
-  const currentBible = useMemo(
-    () => bibles.find((b) => Number(b.bibleId) === bibleId) ?? null,
-    [bibles, bibleId],
   )
   const chapterCount = currentBook ? Number(currentBook.chapters) : 0
 
@@ -139,6 +143,13 @@ export function BibleReader({
   const [showAudioPlayer, setShowAudioPlayer] = useState(false)
   const [speakingVerseNumber, setSpeakingVerseNumber] = useState<number | null>(null)
   const [audioMode, setAudioMode] = useState<"chapter" | "selection">("chapter")
+
+  useEffect(() => {
+    if (showAudioPlayer && audioMode === "selection" && !selectedVerses.length) {
+      setShowAudioPlayer(false)
+      setSpeakingVerseNumber(null)
+    }
+  }, [showAudioPlayer, audioMode, selectedVerses.length])
   const readerPalette = getReaderPalette(readerPreferences.theme)
   const readerLineHeight = readerPreferences.density === "compact" ? 1.45 : 1.8
 
@@ -147,29 +158,37 @@ export function BibleReader({
   const [activeRef, setActiveRef] = useState<string | null>(null)
   const [creating, setCreating] = useState<number | null>(null)
   const [sidebarTab, setSidebarTab] = useState<"verses" | "notebooks">("verses")
-  const [editingNotebookNote, setEditingNotebookNote] = useState<{ id: number; title: string; content: string } | null>(null)
+  const [editingNotebookNote, setEditingNotebookNote] = useState<NoteSelection | null>(null)
+  const insertNotebookBlock = useRef<((html: string) => void) | null>(null)
   const [layoutMode, setLayoutMode] = useState<"split" | "bible" | "notebook">(isGuest ? "bible" : "split")
 
   const toggleMobileTab = (tab: "selectors" | "search" | "settings") => {
     setMobileMenuTab(prev => prev === tab ? null : tab)
   }
 
-  // Valores iniciales por props (navegación interna)
+  // Una sola navegación inicial. La URL conserva rangos que las props numéricas no representan.
   useEffect(() => {
-    if (initialBookId && initialChapter) {
-      setBookId(initialBookId)
-      setChapter(initialChapter)
-      if (initialBibleId) {
-        setBibleId(initialBibleId)
-      }
-      if (initialVerse) {
-        setCurrentVerse(initialVerse)
-        setHighlightedVerse(initialVerse)
-        setSelectedVerses([initialVerse])
-      }
-      onClearInitialValues?.()
+    if (initialized && !(initialBookId && initialChapter)) return
+    const link = initialized ? null : getReaderDeepLinkFromSearch(searchParams.toString())
+    const last = !link && !initialBookId ? loadLastReading() : null
+    const targetBook = link?.book ?? initialBookId ?? last?.bookId ?? 1
+    const targetChapter = link?.chapter ?? initialChapter ?? last?.chapter ?? 1
+    const selection = (link && searchParams.get("verse")) ?? (initialVerse ? String(initialVerse) : null)
+    setBibleId(link?.bible ?? initialBibleId ?? last?.bibleId ?? 0)
+    setBookId(targetBook)
+    setChapter(targetChapter)
+    setCurrentVerse(link?.verse ?? initialVerse ?? 1)
+    setSelectedVerses([])
+    setDestination(selection ? { selection, select: true } : null)
+    setInitialized(true)
+
+    if (link) {
+      const url = new URL(window.location.href)
+      for (const key of ["bible", "book", "chapter", "verse"]) url.searchParams.delete(key)
+      window.history.replaceState(null, "", url)
     }
-  }, [initialBookId, initialChapter, initialVerse, initialBibleId, onClearInitialValues])
+    if (link || initialBookId) onClearInitialValues?.()
+  }, [initialized, searchParams, initialBookId, initialChapter, initialVerse, initialBibleId, onClearInitialValues])
 
   // Ajustes persistidos
   useEffect(() => {
@@ -185,89 +204,6 @@ export function BibleReader({
     setReaderPreferences((current) => saveReaderPreferences({ ...current, ...patch }))
   }
 
-  // Deep link por query params (?bible=&book=&chapter=&verse=1-3)
-  useEffect(() => {
-    if (paramsAppliedRef.current) return
-
-    const pBible = searchParams.get("bible")
-    const pBook = searchParams.get("book")
-    const pChapter = searchParams.get("chapter")
-    const pVerse = searchParams.get("verse")
-
-    let hasParams = false
-    if (pBible) {
-      const bId = parseInt(pBible, 10)
-      if (!isNaN(bId)) {
-        setBibleId(bId)
-        hasParams = true
-      }
-    }
-    if (pBook) {
-      const bkId = parseInt(pBook, 10)
-      if (!isNaN(bkId)) {
-        setBookId(bkId)
-        hasParams = true
-      }
-    }
-    if (pChapter) {
-      const ch = parseInt(pChapter, 10)
-      if (!isNaN(ch)) {
-        setChapter(ch)
-        hasParams = true
-      }
-    }
-
-    if (pVerse) {
-      const rangeMatch = pVerse.match(/^(\d+)(?:-(\d+))?$/)
-      if (rangeMatch) {
-        const start = parseInt(rangeMatch[1], 10)
-        const end = rangeMatch[2] ? parseInt(rangeMatch[2], 10) : start
-        if (!isNaN(start)) {
-          setCurrentVerse(start)
-          setHighlightedVerse(start)
-          const selected: number[] = []
-          for (let i = start; i <= end; i++) {
-            selected.push(i)
-          }
-          skipClearSelectionRef.current = true
-          setSelectedVerses(selected)
-          hasParams = true
-        }
-      }
-    }
-
-    if (hasParams) {
-      paramsAppliedRef.current = true
-      if (typeof window !== "undefined") {
-        const url = new URL(window.location.href)
-        url.search = ""
-        window.history.replaceState({}, "", url.pathname)
-      }
-    }
-  }, [searchParams])
-
-  // Continuidad de lectura: sin navegación explícita (props o query params),
-  // restaurar la última posición guardada (paridad con mobile readerState)
-  const lastReadingRestoredRef = useRef(false)
-  useEffect(() => {
-    if (lastReadingRestoredRef.current) return
-    lastReadingRestoredRef.current = true
-    if (initialBookId && initialChapter) return
-    if (["bible", "book", "chapter", "verse"].some((k) => searchParams.get(k))) return
-    const last = loadLastReading()
-    if (!last) return
-    setBibleId(last.bibleId)
-    setBookId(last.bookId)
-    setChapter(last.chapter)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Guardar la posición actual cuando el capítulo queda resuelto
-  useEffect(() => {
-    if (!bibleId || !bookId || !chapter || !currentBook) return
-    saveLastReading({ bibleId, bookId, chapter, bookName: currentBook.bookName })
-  }, [bibleId, bookId, chapter, currentBook])
-
   // Modo "solo notas de versículo" fuerza pestaña y layout
   useEffect(() => {
     if (showOnlyVerseNotes) {
@@ -278,9 +214,20 @@ export function BibleReader({
     }
   }, [showOnlyVerseNotes, layoutMode])
 
+  const handleChapterChange = useCallback((newChapter: number) => {
+    setNotice("")
+    setDestination("start")
+    setHighlightedVerse(null)
+    setSelectedVerses([])
+    setChapter(newChapter)
+    setCurrentVerse(1)
+    setMobileMenuTab(null)
+  }, [])
+
   // Atajos de teclado globales
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
       const activeEl = document.activeElement
       if (
         activeEl &&
@@ -294,12 +241,12 @@ export function BibleReader({
       if (e.key === "ArrowLeft") {
         if (chapter > 1) {
           e.preventDefault()
-          setChapter(c => Math.max(1, c - 1))
+          handleChapterChange(chapter - 1)
         }
       } else if (e.key === "ArrowRight") {
         if (currentBook && chapter < Number(currentBook.chapters)) {
           e.preventDefault()
-          setChapter(c => Math.min(Number(currentBook.chapters), c + 1))
+          handleChapterChange(chapter + 1)
         }
       } else if (e.key === "Escape") {
         if (selectedVerses.length > 0) {
@@ -307,42 +254,38 @@ export function BibleReader({
           setSelectedVerses([])
         }
       } else if (e.key === "/") {
-        const searchInput = document.querySelector<HTMLInputElement>('input[placeholder*="Buscar palabras"]')
+        const searchInput = document.querySelector<HTMLInputElement>('input[name="reader-search"]')
         if (searchInput) {
           e.preventDefault()
-          searchInput.focus()
+          if (!searchInput.getClientRects().length) setMobileMenuTab("search")
+          requestAnimationFrame(() => searchInput.focus())
         }
       }
     }
 
     window.addEventListener("keydown", handleGlobalKeyDown)
     return () => window.removeEventListener("keydown", handleGlobalKeyDown)
-  }, [chapter, currentBook, selectedVerses])
-
-  // Scroll al versículo resaltado (navegación desde búsqueda/deep link)
-  useEffect(() => {
-    if (highlightedVerse !== null) {
-      const timer = setTimeout(() => {
-        const el = document.getElementById(`verse-${highlightedVerse}`)
-        if (el) {
-          el.scrollIntoView({ behavior: "smooth", block: "center" })
-        }
-      }, 100)
-      return () => clearTimeout(timer)
-    }
-  }, [highlightedVerse])
+  }, [chapter, currentBook, selectedVerses, handleChapterChange])
 
   // ----------------------------------------------------- SWR del capítulo
-  const versesKey = bookId ? `/api/verses?bible=${bibleId}&book=${bookId}&chapter=${chapter}` : null
-  const { data: versesData, isLoading: versesLoading } = useSWR<{ verses: Verse[] }>(
+  const versesKey = currentBible && currentBook ? `/api/verses?bible=${bibleId}&book=${bookId}&chapter=${chapter}` : null
+  const { data: versesData, isLoading: versesLoading, error: versesError, mutate: retryVerses } = useSWR<{ verses: Verse[] }>(
     versesKey,
     fetcher,
   )
-  const verses = versesData?.verses ?? []
+  const verses = useMemo(() => versesData?.verses ?? [], [versesData?.verses])
+
+  const loading = !initialized || biblesLoading || booksLoading || versesLoading || (bibles.length > 0 && !currentBible)
+  const loadError = biblesError || booksError || versesError
+
+  useEffect(() => {
+    if (!bibleId || !bookId || !currentBook || !verses.length) return
+    saveLastReading({ bibleId, bookId, chapter, bookName: currentBook.bookName })
+  }, [bibleId, bookId, chapter, currentBook, verses.length])
 
   // Registrar actividad de lectura (tras 5s en el capítulo)
   useEffect(() => {
-    if (verses.length > 0 && bookId) {
+    if (!isGuest && verses.length > 0 && bookId) {
       const timer = setTimeout(() => {
         fetch("/api/activity", {
           method: "POST",
@@ -353,9 +296,9 @@ export function BibleReader({
 
       return () => clearTimeout(timer)
     }
-  }, [verses.length, bookId, chapter])
+  }, [isGuest, verses.length, bookId, chapter, bibleId])
 
-  const linksKey = !isGuest && bookId ? `/api/links?book=${bookId}&chapter=${chapter}` : null
+  const linksKey = !isGuest && versesKey ? `/api/links?book=${bookId}&chapter=${chapter}` : null
   const { data: linksData, mutate: mutateLinks } = useSWR<{ links: NoteLink[] }>(
     linksKey,
     fetcher,
@@ -370,10 +313,10 @@ export function BibleReader({
   // versículo dispararía 176 llamadas en Salmo 119. Solo se piden con la opción
   // de estudio activada, y no dependen del usuario, así que se cachean.
   const commentariesKey =
-    readerPreferences.showCommentaries && bookId
+    readerPreferences.showCommentaries && versesKey
       ? `/api/commentaries?bible=${bibleId}&book=${bookId}&chapter=${chapter}`
       : null
-  const { data: commentariesData } = useSWR<{ commentaries: ChapterCommentary[] }>(
+  const { data: commentariesData, isLoading: commentariesLoading } = useSWR<{ commentaries: ChapterCommentary[] }>(
     commentariesKey,
     fetcher,
     { revalidateOnFocus: false },
@@ -409,10 +352,10 @@ export function BibleReader({
       ? interlinearMismatchHint(readerPreferences.interlinearLanguage, bookId)
       : null
   const interlinearKey =
-    interlinearEnabled && bookId
+    interlinearEnabled && versesKey
       ? `/api/interlinear?book=${bookId}&chapter=${chapter}&rev=2`
       : null
-  const { data: interlinearData } = useSWR<{ words: InterlinearWordView[] }>(
+  const { data: interlinearData, isLoading: interlinearLoading } = useSWR<{ words: InterlinearWordView[] }>(
     interlinearKey,
     fetcher,
     { revalidateOnFocus: false },
@@ -428,7 +371,7 @@ export function BibleReader({
   }, [interlinearData])
   const superscriptionWords = interlinearByVerse.get(0)
 
-  const highlightsKey = !isGuest && bookId && bibleId ? `/api/highlights?book=${bookId}&chapter=${chapter}&bibleId=${bibleId}` : null
+  const highlightsKey = !isGuest && versesKey ? `/api/highlights?book=${bookId}&chapter=${chapter}&bibleId=${bibleId}` : null
   const { data: highlightsData, mutate: mutateHighlights } = useSWR<{ highlights: { verse: number; color: string }[] }>(
     highlightsKey,
     fetcher,
@@ -442,18 +385,48 @@ export function BibleReader({
     return map
   }, [highlightsData])
 
-  // Limpiar selección al cambiar de pasaje
+  // El destino pertenece al capítulo cargado. Consumirlo una vez evita volver a
+  // centrar la página cuando SWR revalida o la persona vuelve a la pestaña.
   useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false
+    if (!destination || !versesData || interlinearLoading || commentariesLoading) return
+    if (destination === "start") {
+      readerStart.current?.scrollIntoView({ block: "start", behavior: "instant" })
+      setDestination(null)
       return
     }
-    if (skipClearSelectionRef.current) {
-      skipClearSelectionRef.current = false
+    const matches = selectPassage(versesData.verses, destination.selection)
+    const first = matches[0]
+    if (!first) {
+      setDestination(null)
+      setNotice("El versículo solicitado no aparece en este capítulo.")
       return
     }
-    setSelectedVerses([])
-  }, [bookId, chapter])
+    const frame = window.requestAnimationFrame(() => {
+      const verse = Number(first.verse)
+      const el = document.getElementById(`verse-${verse}`)?.querySelector("button")
+      el?.scrollIntoView({ block: "center", behavior: "instant" })
+      setCurrentVerse(verse)
+      setHighlightedVerse(verse)
+      if (destination.select) setSelectedVerses(matches.map(v => Number(v.verse)))
+      setDestination(null)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [destination, versesData, interlinearLoading, commentariesLoading])
+
+  useEffect(() => {
+    if (!highlightedVerse) return
+    const timer = setTimeout(() => setHighlightedVerse(null), 4000)
+    return () => clearTimeout(timer)
+  }, [highlightedVerse])
+
+  useEffect(() => {
+    if (speakingVerseNumber == null) return
+    const button = document.getElementById(`verse-${speakingVerseNumber}`)?.querySelector("button")
+    button?.scrollIntoView({
+      block: "center",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    })
+  }, [speakingVerseNumber])
 
   // Validar que el libro exista en la versión activa
   useEffect(() => {
@@ -461,6 +434,9 @@ export function BibleReader({
     const exists = books.some((b) => Number(b.bookId) === Number(bookId))
     if (!exists) {
       setBookId(Number(books[0].bookId))
+      setNotice("El libro solicitado no está disponible en esta versión.")
+      setDestination(null)
+      setSelectedVerses([])
       setChapter(1)
       setCurrentVerse(1)
     }
@@ -472,7 +448,7 @@ export function BibleReader({
       const verseEls = Array.from(document.querySelectorAll<HTMLElement>('li[id^="verse-"]'))
       for (const el of verseEls) {
         const r = el.getBoundingClientRect()
-        if (r.top >= 120) {
+        if (r.bottom >= (window.scrollY ? window.innerHeight / 2 : 0)) {
           const v = Number(el.id.replace("verse-", ""))
           if (!Number.isNaN(v)) setCurrentVerse(v)
           break
@@ -562,7 +538,7 @@ export function BibleReader({
 
   const handleInsertVerseToNote = useCallback((v: Verse) => {
     const htmlBlock = `<blockquote><strong>${v.bookName} ${v.chapter}:${v.verse}</strong><br/>${v.text}</blockquote><p><br></p>`
-    setEditingNotebookNote(prev => (prev ? { ...prev, content: insertHtmlIntoNoteContent(prev.content, htmlBlock) } : prev))
+    insertNotebookBlock.current?.(htmlBlock)
   }, [])
 
   // ------------------------------------------- Acciones sobre la selección
@@ -695,37 +671,30 @@ export function BibleReader({
   function selectBook(value: string | null) {
     if (!value) return
     setBookId(Number(value))
-    setChapter(1)
-    setCurrentVerse(1)
+    handleChapterChange(1)
     setActiveNoteId(null)
-    setMobileMenuTab(null)
   }
 
   function selectBible(value: string | null) {
     if (!value) return
     setBibleId(Number(value))
     setActiveNoteId(null)
-    setHighlightedVerse(currentVerse)
+    setNotice("")
+    setHighlightedVerse(null)
+    setDestination({
+      selection: selectedVerses.length ? formatVerseRange(selectedVerses) : String(currentVerse),
+      select: selectedVerses.length > 0,
+    })
+    setSelectedVerses([])
     setMobileMenuTab(null)
   }
 
-  const handleChapterChange = useCallback((newChapter: number) => {
-    setChapter(newChapter)
-    setCurrentVerse(1)
-    setMobileMenuTab(null)
-  }, [])
-
-  const goToSearchResult = useCallback((v: Verse) => {
+  const goToSearchResult = useCallback((v: Verse, versionId: number) => {
+    setBibleId(versionId)
     setBookId(Number(v.bookId))
-    setChapter(Number(v.chapter))
-    setCurrentVerse(Number(v.verse))
-    setHighlightedVerse(Number(v.verse))
-
-    // Quitar el flash tras 4 segundos
-    setTimeout(() => {
-      setHighlightedVerse(null)
-    }, 4000)
-  }, [])
+    handleChapterChange(Number(v.chapter))
+    setDestination({ selection: String(v.verse), select: true })
+  }, [handleChapterChange])
 
   const renderLayoutSwitcher = () => (
     <div className="flex items-center gap-0.5 rounded-lg border border-border bg-muted/30 p-1">
@@ -773,42 +742,46 @@ export function BibleReader({
     </div>
   )
 
-  const selectionLabel = `${currentBook?.bookName ?? ""} ${chapter}:${formatVerseRange(selectedVerses)}`
+  const selectionLabel = `${currentBook?.bookName ?? ""} ${chapter}:${formatVerseRange(selectedVerses)} · ${currentBible?.abbr ?? ""}`
   const mobileSelectionLabel = `${currentBook ? (bookAbbrMap[Number(currentBook.bookId)] || currentBook.bookName) : ""} ${chapter}:${formatVerseRange(selectedVerses)}`
 
   return (
-    <div className="mx-auto flex max-w-none w-full flex-col gap-6 px-4 lg:px-6 py-6 lg:flex-row lg:items-start">
+    <div ref={readerStart} className="mx-auto flex w-full min-w-0 scroll-mt-[calc(64px+env(safe-area-inset-top))] flex-col gap-6 py-3 md:scroll-mt-0 md:px-3 md:py-5 lg:flex-row lg:items-start">
       {/* Columna de lectura */}
-      <section className={cn("flex-1 min-w-0", layoutMode === "notebook" && "hidden")}>
-        <div className="sticky top-2 z-30 mb-3 md:mb-5 rounded-xl border border-border/70 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80 p-2 md:p-4">
+      <section className={cn("@container/reader min-w-0 flex-1", showAudioPlayer && "pb-64", layoutMode === "notebook" && "hidden")}>
+        <div className={cn(
+          "sticky top-[calc(64px+env(safe-area-inset-top))] z-30 mx-auto mb-5 max-w-[60rem] rounded-xl border border-border/80 bg-card/95 p-2 shadow-sm backdrop-blur md:top-2 md:mb-8 md:@[30rem]/reader:p-4",
+          mobileMenuTab === "settings" && "max-h-[60dvh] overflow-y-auto",
+          showDesktopSettings && "md:max-h-[60dvh] md:overflow-y-auto",
+        )}>
           <div className="flex flex-col gap-2 md:gap-3">
             {/* Header compacto para móvil */}
-            <div className="flex md:hidden items-center justify-between w-full border-b border-border/40 pb-2 mb-1">
+            <div className="flex w-full items-center justify-between gap-1 md:@[30rem]/reader:hidden">
               <button
                 type="button"
                 onClick={() => toggleMobileTab("selectors")}
                 aria-expanded={mobileMenuTab === "selectors"}
                 aria-controls="reader-mobile-selectors"
-                className="flex items-center gap-1.5 text-xs font-bold text-foreground bg-muted/40 px-3 py-1.5 rounded-lg border border-border hover:bg-muted transition-colors cursor-pointer"
+                className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-foreground bg-muted/40 px-2 py-1.5 rounded-lg border border-border hover:bg-muted transition-colors cursor-pointer"
               >
-                <span>{currentBible?.abbr || "RVR1960"}</span>
-                <span className="text-muted-foreground/60">•</span>
-                <span className="text-primary font-serif tabular-nums">
-                  {currentBook ? currentBook.bookName : "Libro"} {chapter}:{currentVerse}
+                <span className="min-w-0 text-left">
+                  <span className="block truncate text-[10px] tracking-wide text-muted-foreground">{currentBible?.abbr ?? "Versión"}</span>
+                  <span className="flex gap-1 font-serif text-sm tabular-nums">
+                    <span className="truncate">{currentBook?.bookName ?? "Libro"}</span>
+                    <span>{chapter}:{currentVerse}</span>
+                  </span>
                 </span>
-                <ChevronRight className={cn("size-3.5 text-muted-foreground transition-transform", mobileMenuTab === "selectors" && "rotate-90")} />
+                <ChevronRight className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", mobileMenuTab === "selectors" && "rotate-90")} />
               </button>
 
-              <div className="flex items-center gap-0.5">
+              <div className="flex shrink-0 items-center gap-0.5">
                 <Button
                   variant={mobileMenuTab === "search" ? "secondary" : "ghost"}
                   size="icon"
                   onClick={() => {
                     toggleMobileTab("search")
                     if (mobileMenuTab !== "search") {
-                      setTimeout(() => {
-                        document.querySelector<HTMLInputElement>('input[placeholder*="Buscar palabras"]')?.focus()
-                      }, 50)
+                      requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[name="reader-search"]')?.focus())
                     }
                   }}
                   className="size-8 rounded-lg cursor-pointer"
@@ -851,9 +824,10 @@ export function BibleReader({
                       onLoginRequest?.()
                       return
                     }
-                    const el = document.querySelector<HTMLElement>('aside')
+                    const el = document.getElementById("reader-notes")
+                    setLayoutMode("split")
                     if (el) {
-                      el.scrollIntoView({ behavior: 'smooth' })
+                      requestAnimationFrame(() => el.scrollIntoView({ block: "start" }))
                     }
                   }}
                   className="size-8 rounded-lg cursor-pointer text-emerald-600 dark:text-emerald-400"
@@ -867,7 +841,7 @@ export function BibleReader({
             {/* Selectores de versión / libro / capítulo */}
             <div className={cn(
               "flex-wrap items-end gap-3",
-              mobileMenuTab === "selectors" ? "flex" : "hidden md:flex"
+              mobileMenuTab === "selectors" ? "flex" : "hidden md:@[30rem]/reader:flex"
             )} id="reader-mobile-selectors">
               <VersionSelector
                 bibles={bibles}
@@ -897,27 +871,27 @@ export function BibleReader({
             {/* Búsqueda + controles compactos */}
             <div className={cn(
               "flex-wrap items-end justify-between gap-3",
-              (mobileMenuTab === "search" || mobileMenuTab === "settings") ? "flex" : "hidden md:flex"
+              (mobileMenuTab === "search" || mobileMenuTab === "settings") ? "flex" : "hidden md:@[30rem]/reader:flex"
             )}>
               <ReaderSettings
                 preferences={readerPreferences}
                 onChange={updateReaderPreferences}
                 interlinearAvailable={Boolean(currentBible?.hasInterlinear)}
-                className={mobileMenuTab === "settings" ? "flex md:hidden" : "hidden"}
+                className={mobileMenuTab === "settings" ? "flex md:@[30rem]/reader:hidden" : "hidden"}
               />
 
               <ReaderSearch
-                bibleId={bibleId}
-                className={mobileMenuTab === "search" ? "block" : "hidden md:block"}
+                bibleId={currentBible?.bibleId ?? 0}
+                className={mobileMenuTab === "search" ? "block" : "hidden md:@[30rem]/reader:block"}
                 onNavigate={goToSearchResult}
               />
 
               <div className={cn(
-                "items-center gap-3 w-full md:w-auto justify-between md:justify-end border-t border-border/40 pt-2 md:pt-0 md:border-0",
-                mobileMenuTab === "settings" ? "flex" : "hidden md:flex"
+                "flex-wrap items-center gap-2 w-full md:w-auto justify-between md:justify-end border-t border-border/40 pt-2 md:pt-0 md:border-0",
+                mobileMenuTab === "settings" && !isGuest ? "flex" : "hidden md:@[30rem]/reader:flex"
               )}>
                 {verses.length > 0 && (
-                  <span aria-hidden="true" className="mr-auto hidden font-serif text-sm italic text-muted-foreground tabular-nums md:inline">
+                  <span aria-hidden="true" className="mr-auto hidden font-serif text-sm italic text-muted-foreground tabular-nums md:@[30rem]/reader:inline">
                     {currentBook?.bookName} {chapter}:{currentVerse}
                   </span>
                 )}
@@ -928,7 +902,7 @@ export function BibleReader({
                     setAudioMode("chapter")
                     setShowAudioPlayer((prev) => !prev)
                   }}
-                  className="hidden h-9 gap-2 px-3.5 md:inline-flex cursor-pointer"
+                  className="hidden h-9 gap-2 px-3.5 md:@[30rem]/reader:inline-flex cursor-pointer"
                   title="Escuchar este capítulo con voz natural"
                 >
                   <Headphones className="size-4" />
@@ -941,13 +915,17 @@ export function BibleReader({
                   onClick={() => setShowDesktopSettings((visible) => !visible)}
                   aria-expanded={showDesktopSettings}
                   aria-controls="reader-desktop-settings"
-                  className="hidden h-9 gap-2 px-3.5 md:inline-flex"
+                  className="hidden h-9 gap-2 px-3.5 md:@[30rem]/reader:inline-flex"
                 >
                   <SlidersHorizontal className="size-4" />
                   Lectura
                 </Button>
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground md:sr-only">Vista</span>
-                {renderLayoutSwitcher()}
+                {!isGuest && (
+                  <>
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground md:@[30rem]/reader:sr-only">Vista</span>
+                    {renderLayoutSwitcher()}
+                  </>
+                )}
               </div>
             </div>
 
@@ -957,7 +935,7 @@ export function BibleReader({
                   preferences={readerPreferences}
                   onChange={updateReaderPreferences}
                   interlinearAvailable={Boolean(currentBible?.hasInterlinear)}
-                  className="hidden md:flex"
+                  className="hidden md:@[30rem]/reader:flex"
                 />
               </div>
             ) : null}
@@ -965,7 +943,7 @@ export function BibleReader({
 
           {/* Progreso del capítulo según el versículo visible (scroll-spy) */}
           {verses.length > 0 && (
-            <div className="relative -mx-2 -mb-2 mt-2 h-[3px] overflow-hidden rounded-b-xl bg-primary/10 md:-mx-4 md:-mb-4 md:mt-3">
+            <div className="relative -mx-2 -mb-2 mt-2 h-[3px] overflow-hidden rounded-b-xl bg-primary/10 md:@[30rem]/reader:-mx-4 md:@[30rem]/reader:-mb-4 md:@[30rem]/reader:mt-3">
               <div
                 className="h-full bg-primary/70 transition-[width] duration-300 ease-out"
                 style={{ width: `${Math.min(100, Math.max(2, (currentVerse / verses.length) * 100))}%` }}
@@ -974,41 +952,38 @@ export function BibleReader({
           )}
         </div>
 
-        {!bookId && (
-          <div className="rounded-lg border border-border bg-card p-8 text-center text-muted-foreground">
-            <p className="text-pretty leading-relaxed">
-              Selecciona versión y libro para comenzar a leer.
-              {currentBible ? ` Versión activa: ${currentBible.abbr}.` : ""}
-            </p>
+        {notice && <p role="status" className="mx-auto mb-3 max-w-[68ch] text-sm text-muted-foreground">{notice}</p>}
+        {loadError ? (
+          <div role="alert" className="py-6 text-center text-sm">
+            No pudimos cargar la lectura.{" "}
+            <Button variant="link" onClick={() => void (biblesError ? retryBibles() : booksError ? retryBooks() : retryVerses())}>
+              Reintentar
+            </Button>
           </div>
-        )}
-
-        {bookId && versesLoading && (
-          <p className="text-sm text-muted-foreground">Cargando versículos…</p>
-        )}
-
-        {bookId && !versesLoading && verses.length === 0 && (
-          <div className="rounded-lg border border-border bg-card p-8 text-center text-muted-foreground">
-            <p className="leading-relaxed">
-              No se encontraron versículos. Verifica que la tabla{" "}
-              <code className="font-mono text-xs">bible_verses</code> esté cargada.
-            </p>
-          </div>
+        ) : loading ? (
+          <p role="status" className="py-5 text-center text-sm text-muted-foreground">
+            {currentBook ? `Cargando ${currentBook.bookName} ${chapter}…` : "Preparando la lectura…"}
+          </p>
+        ) : !verses.length && (
+          <p role="status" className="py-6 text-center text-sm text-muted-foreground">
+            {bibles.length ? "No hay versículos disponibles. Elige otro capítulo o versión." : "No hay versiones disponibles."}
+          </p>
         )}
 
         {bookId && !versesLoading && verses.length > 0 ? (
           <header className="mx-auto mb-6 flex w-full max-w-[68ch] flex-col items-center text-center md:mb-8">
-            <p className="text-[11px] font-bold uppercase tracking-[0.32em] text-muted-foreground">
-              {currentBook?.bookName}
-            </p>
-            <h1 className="mt-1 font-serif text-5xl font-semibold tracking-tight text-foreground md:text-6xl">
-              {chapter}
+            <h1 className="flex flex-col gap-1">
+              <span className="text-xs font-bold uppercase tracking-[0.28em] text-muted-foreground">{currentBook?.bookName}</span>
+              <span className="font-serif text-5xl font-semibold tracking-tight text-foreground md:text-6xl">{chapter}</span>
             </h1>
             <div aria-hidden="true" className="mt-3 flex items-center gap-2.5 text-primary/70">
               <span className="h-px w-10 bg-current opacity-40" />
               <span className="text-xs leading-none">❦</span>
               <span className="h-px w-10 bg-current opacity-40" />
             </div>
+            <p className="mt-3 text-sm text-muted-foreground">
+              <span className="font-semibold">{currentBible?.abbr}</span> · {verses.length} {verses.length === 1 ? "versículo" : "versículos"}
+            </p>
             {interlinearMismatch ? (
               <p className="mt-3 max-w-[40ch] text-xs leading-relaxed text-muted-foreground">
                 {interlinearMismatch}
@@ -1054,7 +1029,7 @@ export function BibleReader({
               isSpeaking={speakingVerseNumber === Number(v.verse)}
               isGuest={isGuest}
               isCreatingNote={creating === Number(v.verse)}
-              showInsertButton={editingNotebookNote !== null}
+              showInsertButton={sidebarTab === "notebooks" && !!editingNotebookNote && editingNotebookNote.userId === notebookUserId}
               commentaries={commentariesByVerse.get(Number(v.verse))}
               interlinearWords={interlinearByVerse.get(Number(v.verse))}
               borderColor={readerPalette?.border}
@@ -1076,10 +1051,11 @@ export function BibleReader({
               className="gap-2 cursor-pointer"
             >
               <ChevronLeft className="size-4" />
-              <span>Capítulo anterior</span>
+              <span className="hidden md:@[30rem]/reader:inline">Capítulo anterior</span>
+              <span className="md:@[30rem]/reader:hidden">Anterior</span>
             </Button>
 
-            <span className="font-serif text-sm italic text-muted-foreground tabular-nums">
+            <span className="mx-2 min-w-0 truncate font-serif text-sm italic text-muted-foreground tabular-nums">
               {currentBook?.bookName} {chapter}
             </span>
 
@@ -1089,7 +1065,8 @@ export function BibleReader({
               disabled={chapter >= chapterCount}
               className="gap-2 cursor-pointer"
             >
-              <span>Capítulo siguiente</span>
+              <span className="hidden md:@[30rem]/reader:inline">Capítulo siguiente</span>
+              <span className="md:@[30rem]/reader:hidden">Siguiente</span>
               <ChevronRight className="size-4" />
             </Button>
           </div>
@@ -1098,8 +1075,8 @@ export function BibleReader({
 
       {/* Panel lateral */}
       {!isGuest && (
-      <aside className={cn(
-        "min-w-0 w-full self-start lg:sticky lg:top-2",
+      <aside id="reader-notes" className={cn(
+        "min-w-0 w-full self-start scroll-mt-20 lg:sticky lg:top-2",
         layoutMode === "bible" && "hidden",
         layoutMode === "notebook" ? "w-full" : "lg:flex-1"
       )}>
@@ -1156,8 +1133,11 @@ export function BibleReader({
                 }}
               />
             ) : (
-              <NotebookSidebar
-                editingNote={editingNotebookNote}
+              notebookUserId && <NotebookSidebar
+                key={notebookUserId}
+                userId={notebookUserId}
+                insertBlockRef={insertNotebookBlock}
+                editingNote={editingNotebookNote?.userId === notebookUserId ? editingNotebookNote : null}
                 setEditingNote={(note) => {
                   setEditingNotebookNote(note)
                   if (note) setSidebarTab("notebooks")
@@ -1173,45 +1153,46 @@ export function BibleReader({
       </aside>
       )}
 
-      {/* Barra flotante de selección */}
-      {selectedVerses.length > 0 && (
-        <ReaderToolbar
-          selectionLabel={selectionLabel}
-          mobileLabel={mobileSelectionLabel}
-          isGuest={isGuest}
-          canShare={canShare && currentBible?.canShare !== false}
-          canCreateImage={!!imageCreatorData && currentBible?.canCreateImages !== false}
-          onHighlight={handleHighlightSelection}
-          onCopy={handleCopySelection}
-          onShare={handleShareSelection}
-          onFavorite={handleFavoriteSelection}
-          onOpenImageCreator={() => setImageCreatorOpen(true)}
-          onAddNote={!isGuest && selectedVerses.length === 1 ? handleAddNoteToSelection : undefined}
-          onListen={() => {
-            setAudioMode("selection")
-            setShowAudioPlayer(true)
-          }}
-          onClearSelection={handleClearSelection}
-          onLoginRequest={handleLoginRequest}
-        />
-      )}
+      {/* La altura de la selección varía en pantallas estrechas. Los dos controles comparten espacio. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(96px+env(safe-area-inset-bottom))] z-40 md:bottom-5 flex flex-col items-center gap-2">
+        {selectedVerses.length > 0 && (
+          <ReaderToolbar
+            selectionLabel={selectionLabel}
+            mobileLabel={mobileSelectionLabel}
+            isGuest={isGuest}
+            canShare={canShare && currentBible?.canShare !== false}
+            canCreateImage={!!imageCreatorData && currentBible?.canCreateImages !== false}
+            onHighlight={handleHighlightSelection}
+            onCopy={handleCopySelection}
+            onShare={handleShareSelection}
+            onFavorite={handleFavoriteSelection}
+            onOpenImageCreator={() => setImageCreatorOpen(true)}
+            onAddNote={!isGuest && selectedVerses.length === 1 ? handleAddNoteToSelection : undefined}
+            onListen={() => {
+              setAudioMode("selection")
+              setShowAudioPlayer(true)
+            }}
+            onClearSelection={handleClearSelection}
+            onLoginRequest={handleLoginRequest}
+          />
+        )}
 
-      {/* Reproductor de audio TTS */}
-      {showAudioPlayer && (
-        <BibleAudioPlayer
-          verses={
-            audioMode === "selection"
-              ? verses.filter((v) => selectedVerses.includes(Number(v.verse))).map((v) => ({ verse: Number(v.verse), text: v.text }))
-              : verses.map((v) => ({ verse: Number(v.verse), text: v.text }))
-          }
-          chapterLabel={`${currentBook?.bookName || ""} ${chapter}${audioMode === "selection" ? " (Selección)" : ""}`}
-          onActiveVerseChange={setSpeakingVerseNumber}
-          onClose={() => {
-            setShowAudioPlayer(false)
-            setSpeakingVerseNumber(null)
-          }}
-        />
-      )}
+        {showAudioPlayer && (
+          <BibleAudioPlayer
+            verses={
+              audioMode === "selection"
+                ? verses.filter((v) => selectedVerses.includes(Number(v.verse))).map((v) => ({ verse: Number(v.verse), text: v.text }))
+                : verses.map((v) => ({ verse: Number(v.verse), text: v.text }))
+            }
+            chapterLabel={`${currentBook?.bookName || ""} ${chapter}${audioMode === "selection" ? " (Selección)" : ""}`}
+            onActiveVerseChange={setSpeakingVerseNumber}
+            onClose={() => {
+              setShowAudioPlayer(false)
+              setSpeakingVerseNumber(null)
+            }}
+          />
+        )}
+      </div>
 
       {imageCreatorData && (
         <VerseImageCreator

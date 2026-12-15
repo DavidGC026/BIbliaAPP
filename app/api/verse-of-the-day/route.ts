@@ -1,3 +1,4 @@
+import { joinTextRows } from "@/lib/verse-fragments"
 import { type NextRequest, NextResponse } from "next/server"
 import { getPool } from "@/lib/mysql"
 import { fetchThemeBackgroundImage } from "@/lib/verse-theme-unsplash"
@@ -45,7 +46,7 @@ export async function GET(req: NextRequest) {
       `SELECT verse, text
        FROM bible_verses
        WHERE idBible = ? AND idBook = ? AND chapter = ? AND verse BETWEEN ? AND ?
-       ORDER BY verse ASC`,
+       ORDER BY verse ASC, idVerse ASC`,
       [idBible, daily.idBook, daily.chapter, daily.verse_start, daily.verse_end]
     )
 
@@ -54,7 +55,8 @@ export async function GET(req: NextRequest) {
     }
 
     // Unir los textos de los versículos
-    const combinedText = versesRows.map((v: any) => v.text).join(" ")
+    const combinedText = joinTextRows(versesRows as { verse: number; text: string }[], (v) => v.verse, "text")
+      .map((v) => v.text).join(" ")
     
     // Formatear referencia (Ej: Juan 3:16-17 o Juan 3:16)
     const reference = daily.verse_start === daily.verse_end 

@@ -7,6 +7,37 @@ function writeChanged(file, content) {
   fs.writeFileSync(file, content);
 }
 
+function syncOfflineFile(name) {
+  const source = fs
+    .readFileSync(path.join(root, "mobile/lib", name), "utf8")
+    .replaceAll("@/lib/db", "@/lib/offline/db")
+    .replace("from 'react-native'", "from '@/lib/offline/downloadRuntime'")
+    .replace("Perfil → Descargas", "Descargas")
+    .replace(
+      "api.getInterlinear(passage)",
+      "api.getInterlinear({ book: passage.bookId, chapter: passage.chapter })",
+    )
+    .replace(
+      "api.getCommentaries(passage)",
+      'api.getCommentaries({ book: passage.bookId, chapter: passage.chapter, bible: passage.bibleId, lang: "es" })',
+    );
+  const file = path.join(destination, "lib", name);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  writeChanged(
+    file,
+    "// Adaptado con npm run sync:shared; fuente: mobile/lib/" +
+      name +
+      "\n" +
+      source,
+  );
+}
+
+const bibleFiles = ["bibleUrl.ts", "useBibleSearch.ts", "verseFragments.ts", "offline/bibleStore.ts", "offline/verseRepair.ts"];
+if (process.argv.includes("--bible-only")) {
+  bibleFiles.forEach(syncOfflineFile);
+  process.exit(0);
+}
+
 writeChanged(path.join(destination, "lib/use-bible-audio.ts"),
   "// Compartido con lib/use-bible-audio.ts mediante npm run sync:shared.\n" +
   fs.readFileSync(path.join(root, "lib/use-bible-audio.ts"), "utf8"));
@@ -61,7 +92,7 @@ console.log(
 if (process.argv.includes("--games-only")) process.exit(0);
 
 const offlineFiles = [
-  "offline/bibleStore.ts",
+  ...bibleFiles,
   "offline/studyStore.ts",
   "offline/downloadCheckpoint.ts",
   "offline/chapterConnectionsQuery.ts",
@@ -72,30 +103,7 @@ const offlineFiles = [
   "studyRepository.ts",
   "groupInvite.ts",
 ];
-for (const name of offlineFiles) {
-  const source = fs
-    .readFileSync(path.join(root, "mobile/lib", name), "utf8")
-    .replaceAll("@/lib/db", "@/lib/offline/db")
-    .replace("from 'react-native'", "from '@/lib/offline/downloadRuntime'")
-    .replace("Perfil → Descargas", "Descargas")
-    .replace(
-      "api.getInterlinear(passage)",
-      "api.getInterlinear({ book: passage.bookId, chapter: passage.chapter })",
-    )
-    .replace(
-      "api.getCommentaries(passage)",
-      'api.getCommentaries({ book: passage.bookId, chapter: passage.chapter, bible: passage.bibleId, lang: "es" })',
-    );
-  const file = path.join(destination, "lib", name);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  writeChanged(
-    file,
-    "// Adaptado con npm run sync:shared; fuente: mobile/lib/" +
-      name +
-      "\n" +
-      source,
-  );
-}
+offlineFiles.forEach(syncOfflineFile);
 console.log(
   "Descargas y estudio sincronizados con el almacenamiento transaccional de Tauri.",
 );

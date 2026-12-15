@@ -27,7 +27,7 @@ function getCategoryColor(bookId: number) {
 
 export function Statistics() {
   const { data, isLoading } = useSWR<{ statistics: BookStat[] }>("/api/statistics", fetcher)
-  const stats = data?.statistics ?? []
+  const stats = React.useMemo(() => data?.statistics ?? [], [data?.statistics])
 
   // Prellenar los 66 libros para que la gráfica tenga el eje X completo, 
   // aunque algunos tengan 0 capítulos leídos.

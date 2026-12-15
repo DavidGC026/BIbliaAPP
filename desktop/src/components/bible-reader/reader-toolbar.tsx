@@ -35,7 +35,7 @@ export function ReaderToolbar({
 }: ReaderToolbarProps) {
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 w-[95%] max-w-xl animate-fade-in">
+    <div role="group" aria-label={`Selección de ${selectionLabel}`} className="pointer-events-auto w-[95%] max-w-2xl animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-2xl border border-border/80 bg-card/95 p-3 shadow-2xl backdrop-blur-md">
         {/* Label and highlight color picker */}
         <div className="flex items-center gap-3">

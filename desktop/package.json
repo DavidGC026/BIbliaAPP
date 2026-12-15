@@ -1,7 +1,7 @@
 {
   "name": "bibliaapp-desktop",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.4.2",
   "type": "module",
   "scripts": {
     "sync:shared": "node scripts/sync_shared.cjs",
@@ -13,7 +13,7 @@
     "check:downloads": "node scripts/test_offline_downloads.cjs",
     "check:games": "tsx ../lib/games/__check__.ts",
     "check:editor": "tsx src/lib/tiptap/__roundtrip__.ts",
-    "icons": "cp ../public/logo.png app-icon.png 2>/dev/null || cp ../../public/logo.png app-icon.png; cp app-icon.png public/logo.png; tauri icon app-icon.png",
+    "icons": "node scripts/prepare_icons.cjs && tauri icon app-icon.png",
     "build:arch": "tauri build",
     "build:deb": "tauri build --bundles deb",
     "build:win": "tauri build --bundles msi,nsis",
@@ -22,7 +22,9 @@
     "pack:win": "npm run icons && npm run build:win",
     "tauri": "tauri",
     "check:reader": "node scripts/test_bible_reader.cjs",
-    "check:study": "node scripts/test_chapter_study.cjs"
+    "check:study": "node scripts/test_chapter_study.cjs",
+    "predev": "node scripts/prepare_icons.cjs",
+    "prebuild": "node scripts/prepare_icons.cjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.1",

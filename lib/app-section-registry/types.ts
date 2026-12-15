@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import type { NoteSelection } from "@/lib/note-drafts"
 import type { AppSectionDefinition } from "@/lib/app-sections"
 import type { AppIconComponent } from "@/components/ui/app-icon"
 
@@ -22,15 +23,8 @@ export interface SectionRenderContext {
   navBibleId: number | null
   handleClearNavValues: () => void
   handleSelectVerse: (bookId: number, chapter: number, verse?: number, bibleId?: number) => void
-  notebookEditingNote: { id: number; title: string; content: string; tags?: string } | null
-  setNotebookEditingNote: (
-    note:
-      | { id: number; title: string; content: string; tags?: string }
-      | null
-      | ((
-          prev: { id: number; title: string; content: string; tags?: string } | null,
-        ) => { id: number; title: string; content: string; tags?: string } | null),
-  ) => void
+  notebookEditingNote: NoteSelection | null
+  setNotebookEditingNote: (note: NoteSelection | null) => void
   navGroupId: number | null
   handleClearNavGroupId: () => void
 }

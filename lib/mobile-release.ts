@@ -3,7 +3,7 @@ import { readdir, stat } from "fs/promises"
 import { join } from "path"
 
 const RELEASES_DIR = join(process.cwd(), "mobile", "releases")
-const APK_PATTERN = /^BibliaAPP-(.+)-release\.apk$/i
+const APK_PATTERN = /^BibliaAPP-(\d+(?:\.\d+){1,3})(-dvg)?-release\.apk$/i
 
 export type MobileRelease = {
   version: string
@@ -25,24 +25,24 @@ function compareVersionParts(a: number[], b: number[]): number {
   return 0
 }
 
-export async function getLatestMobileRelease(): Promise<MobileRelease | null> {
-  if (!existsSync(RELEASES_DIR)) return null
-
-  const files = await readdir(RELEASES_DIR)
+// La API de descarga siempre sirve el APK universal. Las variantes de una
+// sola arquitectura y las copias provisionales no son actualizaciones válidas.
+export function selectMobileRelease(files: readonly string[]) {
   let latest: { version: string; filename: string } | null = null
-
-  for (const file of files) {
-    const match = file.match(APK_PATTERN)
+  for (const filename of files) {
+    const match = filename.match(APK_PATTERN)
     if (!match) continue
     const version = match[1]
-    if (
-      !latest ||
-      compareVersionParts(parseVersionParts(version), parseVersionParts(latest.version)) > 0
-    ) {
-      latest = { version, filename: file }
-    }
+    const comparison = latest ? compareVersionParts(parseVersionParts(version), parseVersionParts(latest.version)) : 1
+    if (comparison > 0 || (comparison === 0 && match[2])) latest = { version, filename }
   }
+  return latest
+}
 
+export async function getLatestMobileRelease(): Promise<MobileRelease | null> {
+  if (!existsSync(RELEASES_DIR)) return null
+  const entries = await readdir(RELEASES_DIR, { withFileTypes: true })
+  const latest = selectMobileRelease(entries.filter(entry => entry.isFile()).map(entry => entry.name))
   if (!latest) return null
 
   const filepath = join(RELEASES_DIR, latest.filename)
@@ -61,12 +61,4 @@ export function getMobileReleasePath(filename: string): string | null {
   if (!APK_PATTERN.test(filename)) return null
   const filepath = join(RELEASES_DIR, filename)
   return existsSync(filepath) ? filepath : null
-}
-
-// ponytail: self-check — falla si el comparador de versiones se rompe
-if (process.env.NODE_ENV !== "production") {
-  const ok =
-    compareVersionParts(parseVersionParts("3.4"), parseVersionParts("3.3")) > 0 &&
-    compareVersionParts(parseVersionParts("2.0.10"), parseVersionParts("2.0.9")) > 0
-  if (!ok) throw new Error("mobile-release version compare broken")
 }

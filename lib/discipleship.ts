@@ -54,7 +54,7 @@ export async function requestDiscipleship(discipleId: number, mentorUsername: st
     return result.insertId
   } catch (err: any) {
     if (err?.message?.includes("Solicitud")) throw err
-    throw new Error("Ya existe una solicitud con este mentor")
+    throw new Error("Ya existe una solicitud con este mentor", { cause: err })
   }
 }
 

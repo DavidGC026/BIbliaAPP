@@ -68,6 +68,9 @@ async function hasEntitlement(userId: number, bibleId: number): Promise<boolean>
     )
     return rows.length > 0
   } catch {
+    if (process.env.NODE_ENV === "production") {
+      throw new BibleAccessError("No se pudieron verificar los permisos de lectura.", 503)
+    }
     return false
   }
 }
@@ -94,7 +97,8 @@ async function catalogRows(): Promise<BibleCatalogRow[]> {
   } catch (error) {
     if (process.env.NODE_ENV === "production") {
       console.error("No se pudo cargar bible_licenses; se cierra el catálogo por seguridad.", error)
-      return []
+      // Una respuesta con éxito y sin versiones revocaría las copias locales.
+      throw new BibleAccessError("No se pudo consultar el catálogo de versiones.", 503)
     }
     const [rows] = await getPool().query<BibleCatalogRow[]>(
       `SELECT idBible AS bibleId, abreviation AS abbr, name, fuertes

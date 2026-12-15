@@ -12,6 +12,6 @@ export async function GET() {
     version: release.version,
     filename: release.filename,
     size: release.size,
-    downloadUrl: "/api/mobile-release/download",
+    downloadUrl: `/api/mobile-release/download?version=${release.version}`,
   })
 }

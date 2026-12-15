@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, type Dispatch, type SetStateAction } from "react"
+import { useState } from "react"
+import type { NoteSelection } from "@/lib/note-drafts"
 import { SegmentTabs } from "@/components/ui/segment-tabs"
 import { NotebookSidebar } from "@/components/notebook-sidebar"
 import { Devotionals } from "@/components/devotionals"
@@ -20,10 +21,9 @@ const TABS: { key: NotesSectionTab; label: string }[] = [
 ]
 
 interface NotesSectionProps {
-  editingNote: { id: number; title: string; content: string; tags?: string } | null
-  setEditingNote: Dispatch<
-    SetStateAction<{ id: number; title: string; content: string; tags?: string } | null>
-  >
+  userId: number
+  editingNote: NoteSelection | null
+  setEditingNote: (note: NoteSelection | null) => void
   onSessionExpired: () => void
   allowedSections?: string[]
   onSelectReading?: (bookId: number, chapter: number) => void
@@ -31,6 +31,7 @@ interface NotesSectionProps {
 }
 
 export function NotesSection({
+  userId,
   editingNote,
   setEditingNote,
   onSessionExpired,
@@ -46,22 +47,11 @@ export function NotesSection({
     (tab.key === "planes" && (!allowedSections || allowedSections.includes("plans"))) ||
     (tab.key === "oracion" && (!allowedSections || allowedSections.includes("prayers")))
   ))
-  const activeSection = tabs.some((tab) => tab.key === section) ? section : tabs[0]?.key ?? "libretas"
-
-  if (editingNote) {
-    return (
-      <NotebookSidebar
-        editingNote={editingNote}
-        setEditingNote={setEditingNote}
-        onSessionExpired={onSessionExpired}
-        immersiveOnMobile
-      />
-    )
-  }
+  const activeSection = !editingNote && tabs.some((tab) => tab.key === section) ? section : "libretas"
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-background">
-      <div className="shrink-0 px-4 pt-3">
+      <div hidden={!!editingNote} className="shrink-0 px-4 pt-3">
         <div className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3.5 shadow-sm">
           <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
             <FileText className="size-5" />
@@ -75,15 +65,17 @@ export function NotesSection({
         </div>
       </div>
 
-      <SegmentTabs tabs={tabs} active={activeSection} onChange={setSection} ariaLabel="Herramientas de notas" />
+      {!editingNote && <SegmentTabs tabs={tabs} active={activeSection} onChange={setSection} ariaLabel="Herramientas de notas" />}
 
       <div className="flex-1 min-h-0 overflow-hidden">
         {activeSection === "libretas" ? (
           <NotebookSidebar
-            editingNote={null}
+            userId={userId}
+            editingNote={editingNote}
             setEditingNote={setEditingNote}
             onSessionExpired={onSessionExpired}
             embedded
+            immersiveOnMobile
           />
         ) : null}
         {activeSection === "diario" ? (

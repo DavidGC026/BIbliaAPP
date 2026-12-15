@@ -64,7 +64,7 @@ export function ReaderSettings({ preferences, onChange, className, interlinearAv
         </div>
       </fieldset>
 
-      <fieldset className="min-w-[280px] flex-1">
+      <fieldset className="min-w-[min(100%,280px)] flex-1">
         <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Tema del lector</legend>
         <div className="flex flex-wrap gap-2">
           {READER_THEME_OPTIONS.map((option) => (

@@ -10,7 +10,9 @@ export async function GET(req: NextRequest) {
     }
 
     const notebooks = await listNotebooks(session.userId)
-    return NextResponse.json({ notebooks })
+    return NextResponse.json({ notebooks, userId: session.userId }, {
+      headers: { "Cache-Control": "private, no-store" },
+    })
   } catch (err) {
     return NextResponse.json(
       { error: "Error al obtener libretas" },

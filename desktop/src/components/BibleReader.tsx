@@ -103,6 +103,13 @@ export function BibleReader({ target }: Props) {
     null,
   );
 
+  useEffect(() => {
+    if (showAudioPlayer && audioMode === "selection" && !selectedVerses.length) {
+      setShowAudioPlayer(false);
+      setSpeakingVerseNumber(null);
+    }
+  }, [showAudioPlayer, audioMode, selectedVerses.length]);
+
   // Modales
   const [refsModalOpen, setRefsModalOpen] = useState(false);
   const [selectedVerseForRefs, setSelectedVerseForRefs] =
@@ -669,7 +676,7 @@ export function BibleReader({ target }: Props) {
   }
 
   return (
-    <div className="desktop-page relative space-y-6 p-4 sm:p-6 lg:p-8 pb-28 w-full">
+    <div className={`desktop-page relative space-y-6 p-4 sm:p-6 lg:p-8 w-full ${showAudioPlayer ? "!pb-72" : "!pb-28"}`}>
       <OfflineBanner bibleId={bibleId} autoHideMs={10000} />
 
       {/* Sticky top control panel */}
@@ -1153,66 +1160,67 @@ export function BibleReader({ target }: Props) {
         </div>
       )}
 
-      {/* Floating Selection Toolbar */}
-      {selectedVerses.length > 0 && (
-        <ReaderToolbar
-          selectionLabel={currentSelectionLabel}
-          canShare={currentBible?.canShare !== false}
-          canCreateImage={
-            !!imageCreatorData && currentBible?.canCreateImages !== false
-          }
-          onHighlight={handleHighlightSelection}
-          onCopy={handleCopySelection}
-          onShare={handleShareSelection}
-          onFavorite={handleFavoriteSelection}
-          onAddNote={() => {
-            setStudyTab("notes");
-            setShowStudyPanel(true);
-          }}
-          onCompare={() => handleOpenCompareModal(selectedVerses[0])}
-          onOpenImageCreator={() => setImageCreatorOpen(true)}
-          onCrossReferences={() => {
-            const firstSelected = verses.find(
-              (v) => Number(v.verse) === selectedVerses[0],
-            );
-            if (firstSelected) {
-              setSelectedVerseForRefs(firstSelected);
-              setRefsModalOpen(true);
+      {/* La altura de la selección varía en pantallas estrechas. Los dos controles comparten espacio. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex flex-col items-center gap-2">
+        {selectedVerses.length > 0 && (
+          <ReaderToolbar
+            selectionLabel={currentSelectionLabel}
+            canShare={currentBible?.canShare !== false}
+            canCreateImage={
+              !!imageCreatorData && currentBible?.canCreateImages !== false
             }
-          }}
-          onListen={() => {
-            setAudioMode("selection");
-            setShowAudioPlayer(true);
-          }}
-          onClearSelection={clearSelection}
-        />
-      )}
+            onHighlight={handleHighlightSelection}
+            onCopy={handleCopySelection}
+            onShare={handleShareSelection}
+            onFavorite={handleFavoriteSelection}
+            onAddNote={() => {
+              setStudyTab("notes");
+              setShowStudyPanel(true);
+            }}
+            onCompare={() => handleOpenCompareModal(selectedVerses[0])}
+            onOpenImageCreator={() => setImageCreatorOpen(true)}
+            onCrossReferences={() => {
+              const firstSelected = verses.find(
+                (v) => Number(v.verse) === selectedVerses[0],
+              );
+              if (firstSelected) {
+                setSelectedVerseForRefs(firstSelected);
+                setRefsModalOpen(true);
+              }
+            }}
+            onListen={() => {
+              setAudioMode("selection");
+              setShowAudioPlayer(true);
+            }}
+            onClearSelection={clearSelection}
+          />
+        )}
 
-      {/* Audio Player */}
-      {showAudioPlayer && (
-        <BibleAudioPlayer
-          verses={
-            audioMode === "selection"
-              ? verses
-                  .filter((v) => selectedVerses.includes(Number(v.verse)))
-                  .map((v) => ({ verse: Number(v.verse), text: v.text }))
-              : verses.map((v) => ({ verse: Number(v.verse), text: v.text }))
-          }
-          chapterLabel={`${selectedBook?.bookName ?? ""} ${chapter}`}
-          onActiveVerseChange={(vNum: number | null) => {
-            setSpeakingVerseNumber(vNum);
-            if (vNum) {
-              const el = document.getElementById(`verse-${vNum}`);
-              if (el)
-                el.scrollIntoView({ behavior: "smooth", block: "center" });
+        {showAudioPlayer && (
+          <BibleAudioPlayer
+            verses={
+              audioMode === "selection"
+                ? verses
+                    .filter((v) => selectedVerses.includes(Number(v.verse)))
+                    .map((v) => ({ verse: Number(v.verse), text: v.text }))
+                : verses.map((v) => ({ verse: Number(v.verse), text: v.text }))
             }
-          }}
-          onClose={() => {
-            setShowAudioPlayer(false);
-            setSpeakingVerseNumber(null);
-          }}
-        />
-      )}
+            chapterLabel={`${selectedBook?.bookName ?? ""} ${chapter}`}
+            onActiveVerseChange={(vNum: number | null) => {
+              setSpeakingVerseNumber(vNum);
+              if (vNum) {
+                const el = document.getElementById(`verse-${vNum}`);
+                if (el)
+                  el.scrollIntoView({ behavior: "smooth", block: "center" });
+              }
+            }}
+            onClose={() => {
+              setShowAudioPlayer(false);
+              setSpeakingVerseNumber(null);
+            }}
+          />
+        )}
+      </div>
 
       {/* Verse Image Creator Modal */}
       {imageCreatorData && imageCreatorOpen && (

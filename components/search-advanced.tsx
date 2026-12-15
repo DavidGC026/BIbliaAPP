@@ -1,28 +1,15 @@
 "use client"
 
-import * as React from "react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import useSWR from "swr"
-import { fetcher } from "@/lib/fetcher"
+import { ArrowRight, BookOpen, History, Loader2, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { 
-  Select, 
-  SelectContent, 
-  SelectItem, 
-  SelectTrigger, 
-  SelectValue 
-} from "@/components/ui/select"
-import {
-  Search,
-  BookOpen,
-  Loader2,
-  AlertCircle,
-  HelpCircle,
-  ExternalLink,
-  History,
-  X
-} from "lucide-react"
+import { VersionSelector } from "@/components/bible-reader/version-selector"
+import { highlightMatch, resultCount, useVerseSearch, type VerseMatches } from "@/components/bible-reader/verse-search"
+import { parseBiblePassageLink } from "@/lib/bible-url"
+import { fetcher } from "@/lib/fetcher"
+import type { BibleVersion, Verse } from "@/lib/types"
 import {
   addSearchHistory,
   clearSearchHistory,
@@ -30,297 +17,247 @@ import {
   removeSearchHistory,
 } from "@/lib/search-history"
 
-interface BibleVersion {
-  bibleId: number
-  abbr: string
-  name: string
-}
-
-interface VerseResult {
-  id: number
-  bookId: number
-  bookName: string
-  chapter: number
-  verse: number
-  text: string
-}
-
 interface SearchAdvancedProps {
   onSelectVerse: (bookId: number, chapter: number, verse: number, bibleId?: number) => void
 }
 
 export function SearchAdvanced({ onSelectVerse }: SearchAdvancedProps) {
-  // Fetch Bible Versions
-  const { data: biblesData } = useSWR<{ bibles: BibleVersion[] }>("/api/bibles", fetcher)
-  const bibles = biblesData?.bibles ?? []
-
-  const [bibleId, setBibleId] = useState<string>("")
+  const catalog = useSWR<{ bibles: BibleVersion[]; defaultBibleId: number | null }>("/api/bibles", fetcher)
+  const bibles = catalog.data?.bibles ?? []
+  const [selectedId, setSelectedId] = useState<number>()
+  const version = bibles.find(b => b.bibleId === selectedId)
+    ?? bibles.find(b => b.bibleId === catalog.data?.defaultBibleId)
+    ?? bibles[0]
+  const input = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState("")
-  const [results, setResults] = useState<VerseResult[]>([])
-  const [isReference, setIsReference] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [hasSearched, setHasSearched] = useState(false)
+  const [term, setTerm] = useState("")
+  const [overrideLink, setOverrideLink] = useState(false)
+  const [invalid, setInvalid] = useState(false)
   const [history, setHistory] = useState<string[]>([])
+  const search = useVerseSearch(version?.bibleId ?? 0, term, overrideLink)
 
-  React.useEffect(() => {
-    setHistory(loadSearchHistory())
-  }, [])
+  useEffect(() => { setHistory(loadSearchHistory()) }, [])
+  useEffect(() => {
+    if (term && search.data && !search.error) setHistory(addSearchHistory(term))
+  }, [term, search.data, search.error])
 
-  // Set default bible when loaded
-  React.useEffect(() => {
-    if (bibles.length > 0 && !bibleId) {
-      // Prioritize RVR1960 or use first available
-      const rvr = bibles.find(b => b.abbr.toLowerCase().includes("1960"))
-      setBibleId(String(rvr ? rvr.bibleId : bibles[0].bibleId))
-    }
-  }, [bibles, bibleId])
+  function edit(value: string) {
+    setQuery(value)
+    setTerm("")
+    setInvalid(false)
+    setOverrideLink(false)
+  }
 
-  async function runSearch(rawTerm: string) {
-    const term = rawTerm.trim()
-    if (!term || term.length < 2) {
-      setError("Por favor escribe al menos 2 caracteres.")
+  function submit(value: string) {
+    const text = value.trim()
+    if (text.length < 2) {
+      setInvalid(true)
+      input.current?.focus()
       return
     }
-
-    setLoading(true)
-    setError(null)
-    setHasSearched(true)
-
-    try {
-      const res = await fetch(`/api/search?bible=${bibleId}&q=${encodeURIComponent(term)}`)
-      const data = await res.json()
-
-      if (!res.ok) {
-        throw new Error(data.error || "Error al realizar la búsqueda")
-      }
-
-      setResults(data.verses || [])
-      setIsReference(data.isReference || false)
-      setHistory(addSearchHistory(term))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Algo salió mal")
-      setResults([])
-    } finally {
-      setLoading(false)
+    if (!version) return
+    if (text === term) {
+      void search.mutate()
+      return
     }
-  }
-
-  function handleSearch(e: React.FormEvent) {
-    e.preventDefault()
-    void runSearch(query)
-  }
-
-  // Highlight search term in text
-  function highlightText(text: string, search: string) {
-    if (!search || isReference) return text // don't highlight references unless searching direct text
-
-    // Escape regex characters
-    const escapedSearch = search.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')
-    const regex = new RegExp(`(${escapedSearch})`, 'gi')
-    
-    const parts = text.split(regex)
-    return (
-      <>
-        {parts.map((part, i) => 
-          regex.test(part) ? (
-            <mark key={i} className="bg-primary/20 text-foreground font-semibold rounded px-0.5">
-              {part}
-            </mark>
-          ) : (
-            part
-          )
-        )}
-      </>
-    )
+    const link = parseBiblePassageLink(text)
+    if (link && bibles.some(b => b.bibleId === link.bibleId)) setSelectedId(link.bibleId)
+    setQuery(text)
+    setTerm(text)
+    setInvalid(false)
+    setOverrideLink(false)
   }
 
   return (
-    <div className="space-y-6 p-1 md:p-4 animate-fade-in">
-      
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-extrabold tracking-tight text-foreground flex items-center gap-2">
-          Buscar en la Biblia <Search className="size-6 text-primary" />
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Encuentra versículos por palabras clave o busca referencias directas.
-        </p>
-      </div>
-
-      {/* Formulario */}
-      <form onSubmit={handleSearch} className="space-y-4 max-w-4xl">
-        <div className="flex flex-col gap-3 sm:flex-row">
-          
-          {/* Selector de Biblia */}
-          <div className="w-full sm:w-56 shrink-0">
-            <Select value={bibleId} onValueChange={(val) => val && setBibleId(val)}>
-              <SelectTrigger className="h-10">
-                <SelectValue placeholder="Versión" />
-              </SelectTrigger>
-              <SelectContent>
-                {bibles.map((b) => (
-                  <SelectItem key={b.bibleId} value={String(b.bibleId)}>
-                    {b.abbr} - {b.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Input de Búsqueda */}
-          <div className="relative flex-1">
+    <div className="mx-auto w-full max-w-[52rem] py-3 text-foreground md:py-6">
+      <h1 className="mb-5 font-serif text-3xl font-semibold tracking-tight md:text-4xl">
+        Buscar en la Biblia
+      </h1>
+      <form
+        role="search"
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 lg:grid-cols-[minmax(0,1fr)_9rem_auto]"
+        onSubmit={e => { e.preventDefault(); submit(query) }}
+      >
+        <div className="col-span-full min-w-0 lg:col-span-1">
+          <label htmlFor="bible-query" className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Palabra, pasaje o enlace de YouVersion
+          </label>
+          <div className="relative">
             <Input
+              id="bible-query"
+              ref={input}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Ej: 'amor', 'salmo 23', 'juan 3:16-18' o link de YouVersion"
-              className="h-10 pr-10"
+              onChange={event => edit(event.target.value)}
+              placeholder="Gracia, Salmos 23 o Juan 3:16"
+              autoComplete="off"
+              enterKeyHint="search"
+              aria-invalid={invalid}
+              className="h-11 bg-card pr-11 md:text-base"
             />
             {query && (
               <button
                 type="button"
-                onClick={() => setQuery("")}
-                className="absolute right-3 top-3 text-xs text-muted-foreground hover:text-foreground"
+                aria-label="Limpiar búsqueda"
+                onClick={() => { edit(""); input.current?.focus() }}
+                className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
               >
-                Limpiar
+                <X className="size-4" />
               </button>
             )}
           </div>
-
-          <Button type="submit" disabled={loading} className="h-10 px-6 gap-2">
-            {loading ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <>
-                <Search className="size-4" />
-                <span>Buscar</span>
-              </>
-            )}
-          </Button>
-
         </div>
-
-        {/* Tips de ayuda */}
-        <div className="rounded-lg bg-accent/30 px-3.5 py-2.5 text-xs text-muted-foreground flex items-start gap-2">
-          <HelpCircle className="size-4 text-primary shrink-0 mt-0.5" />
-          <div>
-            <span className="font-semibold text-foreground">Tipos de búsquedas admitidas:</span>
-            <ul className="list-disc pl-4 mt-1 space-y-0.5">
-              <li><strong>Por palabra clave:</strong> Busca términos como <code className="bg-muted px-1 py-0.25 rounded text-[10px]">gracia</code>, <code className="bg-muted px-1 py-0.25 rounded text-[10px]">fe</code> o <code className="bg-muted px-1 py-0.25 rounded text-[10px]">espíritu</code>.</li>
-              <li><strong>Por pasaje directo:</strong> Escribe <code className="bg-muted px-1 py-0.25 rounded text-[10px]">Juan 3:16</code>, <code className="bg-muted px-1 py-0.25 rounded text-[10px]">Génesis 1:1-3</code> o <code className="bg-muted px-1 py-0.25 rounded text-[10px]">1 Pedro 5</code>.</li>
-              <li><strong>Link YouVersion:</strong> Pega directamente un enlace de YouVersion.</li>
-            </ul>
-          </div>
-        </div>
+        <VersionSelector
+          compact
+          bibles={bibles}
+          currentBible={version ?? null}
+          bibleId={version?.bibleId ?? 0}
+          onChange={value => {
+            if (!value) return
+            setSelectedId(Number(value))
+            setOverrideLink(Boolean(parseBiblePassageLink(term)))
+          }}
+          isLoading={catalog.isLoading}
+        />
+        <Button type="submit" disabled={!version || search.isLoading} className="h-11 gap-2 px-5">
+          {search.isLoading ? <Loader2 className="size-4 motion-safe:animate-spin" /> : <Search className="size-4" />}
+          Buscar
+        </Button>
       </form>
 
-      {/* Historial de búsquedas recientes (paridad con la búsqueda universal mobile) */}
-      {history.length > 0 && !loading && (
-        <div className="max-w-4xl space-y-2">
-          <div className="flex items-center justify-between px-1">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-              <History className="size-3.5" />
-              Búsquedas recientes
-            </span>
-            <button
-              type="button"
-              onClick={() => setHistory(clearSearchHistory())}
-              className="text-xs font-semibold text-muted-foreground hover:text-destructive"
-            >
-              Borrar todo
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {history.map((term) => (
-              <span
-                key={term}
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-card/60 pl-3 pr-1.5 py-1 text-xs text-foreground transition-colors hover:border-primary/30"
+      {invalid && <p role="alert" className="mt-2 text-sm text-destructive">Escribe al menos dos caracteres.</p>}
+      {!version && !catalog.isLoading ? (
+        <p role="alert" className="mt-5 text-sm">
+          {catalog.error ? "No pudimos cargar las versiones." : "No hay versiones disponibles."}
+          <Button variant="link" onClick={() => void catalog.mutate()}>Reintentar</Button>
+        </p>
+      ) : !term ? (
+        <div className="mt-6 space-y-6">
+          <div className="flex flex-wrap items-center gap-x-4 text-sm text-muted-foreground">
+            <span>Prueba con</span>
+            {["gracia", "Salmos 23", "Juan 3:16–18"].map(example => (
+              <button
+                key={example}
+                disabled={!version}
+                className="min-h-9 font-medium text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-current"
+                onClick={() => submit(example)}
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuery(term)
-                    void runSearch(term)
-                  }}
-                  className="font-medium hover:text-primary"
-                >
-                  {term}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHistory(removeSearchHistory(term))}
-                  title={`Quitar "${term}" del historial`}
-                  className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <X className="size-3" />
-                </button>
-              </span>
+                {example}
+              </button>
             ))}
           </div>
+          {history.length > 0 && (
+            <div className="border-t border-border pt-4">
+              <div className="mb-2 flex items-center justify-between text-sm">
+                <h2 className="flex items-center gap-2 font-medium"><History className="size-4" />Búsquedas recientes</h2>
+                <button onClick={() => setHistory(clearSearchHistory())} className="min-h-9 text-xs text-muted-foreground hover:text-destructive">
+                  Borrar todo
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {history.map(entry => (
+                  <span key={entry} className="inline-flex max-w-full rounded-full border border-border bg-card text-sm hover:border-primary/60">
+                    <button disabled={!version} onClick={() => submit(entry)} className="truncate rounded-full pl-4 hover:text-primary" title={entry}>
+                      {entry}
+                    </button>
+                    <button
+                      onClick={() => setHistory(removeSearchHistory(entry))}
+                      aria-label={`Quitar ${entry} del historial`}
+                      className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="mt-7 border-t border-border pt-5" aria-busy={search.isLoading}>
+          {search.error ? (
+            <p role="alert" className="text-sm">
+              {search.error.status === 404 ? "Esta versión no está disponible." : "No pudimos completar la búsqueda."}
+              <Button variant="link" onClick={() => void search.mutate()}>Reintentar</Button>
+            </p>
+          ) : !search.data ? (
+            <p role="status" className="text-sm text-muted-foreground">Buscando en {version?.abbr}…</p>
+          ) : search.data.verses.length === 0 ? (
+            <p role="status" className="text-sm">
+              No encontramos versículos en {search.data.bibleAbbr}. Revisa la referencia o prueba otra versión.
+            </p>
+          ) : (
+            <SearchResults
+              matches={search.data}
+              version={bibles.find(b => b.bibleId === search.data?.bibleId)}
+              term={term}
+              onSelectVerse={onSelectVerse}
+            />
+          )}
         </div>
       )}
-
-      {/* Resultados */}
-      <div className="space-y-4 max-w-4xl pt-4 border-t border-border">
-        {error && (
-          <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-destructive flex items-center gap-2">
-            <AlertCircle className="size-5 shrink-0" />
-            <p>{error}</p>
-          </div>
-        )}
-
-        {loading ? (
-          <div className="py-12 text-center text-sm text-muted-foreground flex items-center justify-center gap-2">
-            <Loader2 className="size-4 animate-spin text-primary" />
-            Buscando versículos...
-          </div>
-        ) : hasSearched && results.length === 0 ? (
-          <div className="py-12 text-center text-sm text-muted-foreground">
-            No se encontraron versículos que coincidan con la búsqueda.
-          </div>
-        ) : results.length > 0 ? (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
-              <span>Se encontraron {results.length} resultados</span>
-              {isReference && <span className="font-semibold text-primary">Coincidencia de referencia</span>}
-            </div>
-
-            <div className="space-y-3">
-              {results.map((verse) => (
-                <div
-                  key={verse.id}
-                  onClick={() => onSelectVerse(verse.bookId, verse.chapter, verse.verse, Number(bibleId))}
-                  className="group p-4 rounded-xl border border-border bg-card/65 hover:bg-accent/40 cursor-pointer transition-all duration-200 hover:scale-[1.002] hover:shadow-sm"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold text-primary flex items-center gap-1">
-                          <BookOpen className="size-3.5" />
-                          {verse.bookName} {verse.chapter}:{verse.verse}
-                        </span>
-                      </div>
-                      <p className="text-sm md:text-base text-foreground/90 font-serif leading-relaxed">
-                        {highlightText(verse.text, query)}
-                      </p>
-                    </div>
-
-                    <div className="text-muted-foreground group-hover:text-primary transition-colors flex items-center gap-1 text-xs shrink-0 self-center">
-                      <span className="hidden sm:inline">Leer capítulo</span>
-                      <ExternalLink className="size-4" />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className="py-12 text-center text-sm text-muted-foreground font-medium">
-            Ingresa palabras clave o un pasaje arriba para comenzar a buscar.
-          </div>
-        )}
-      </div>
-
     </div>
+  )
+}
+
+function reference(v: Verse) {
+  return `${v.bookName} ${v.chapter}:${v.verse}`
+}
+
+function SearchResults({ matches, version, term, onSelectVerse }: SearchAdvancedProps & {
+  matches: VerseMatches
+  version?: BibleVersion
+  term: string
+}) {
+  const { bibleId, bibleAbbr, verses, isReference } = matches
+  const first = verses[0]
+  const title = verses.length === 1 ? reference(first) : `${first.bookName} ${first.chapter}`
+  const open = (v: Verse) => onSelectVerse(v.bookId, v.chapter, v.verse, bibleId)
+
+  return (
+    <>
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div role="status" className="min-w-0">
+          <h2 className="font-serif text-2xl font-semibold [overflow-wrap:anywhere]">
+            {isReference ? title : `«${term}»`}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            <strong className="font-semibold text-foreground">{bibleAbbr}</strong>
+            {version && <span> · {version.name}</span>} · {resultCount(matches)}
+          </p>
+        </div>
+        {isReference && (
+          <Button variant="outline" onClick={() => open(first)} className="h-10 gap-2 px-3">
+            <BookOpen className="size-4" /> Leer capítulo
+          </Button>
+        )}
+      </header>
+      <ol className={isReference ? "border-l-2 border-primary/40" : "divide-y divide-border"}>
+        {verses.map(v => (
+          <li key={v.id}>
+            <button
+              type="button"
+              onClick={() => open(v)}
+              className="group flex w-full items-start gap-2 rounded-r-lg py-3 pr-2 text-left transition-colors hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-ring sm:gap-4"
+            >
+              {isReference && (
+                <span className="w-9 shrink-0 pt-1 text-right font-serif text-sm font-semibold tabular-nums text-primary sm:w-12">
+                  <span className="sr-only">{v.bookName} {v.chapter}:</span>{v.verse}
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                {!isReference && <span className="mb-1 block text-sm font-semibold text-primary">{reference(v)}</span>}
+                <span className="font-serif text-lg leading-relaxed text-pretty [overflow-wrap:anywhere]">
+                  {isReference ? v.text : highlightMatch(v.text, term)}
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-2 pt-1 text-xs text-muted-foreground group-hover:text-primary">
+                <span className={isReference ? "sr-only" : "hidden sm:inline"}>Leer capítulo</span>
+                <ArrowRight aria-hidden="true" className="size-4" />
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </>
   )
 }

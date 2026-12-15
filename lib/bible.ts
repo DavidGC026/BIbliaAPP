@@ -1,4 +1,5 @@
 import { getPool } from "./mysql"
+import { joinTextRows, mergeVerseFragments } from "./verse-fragments"
 import type { Book, Verse, NoteLink, BibleVersion } from "./types"
 import type { RowDataPacket, ResultSetHeader } from "mysql2"
 import crypto from "crypto"
@@ -480,17 +481,35 @@ export async function listBooks(bibleId: number): Promise<Book[]> {
   return rows as Book[]
 }
 
-export async function getVerses(bibleId: number, bookId: number, chapter: number): Promise<Verse[]> {
-  const [rows] = await getPool().query<RowDataPacket[]>(
-    `SELECT bv.idVerse AS id, bv.idBook AS bookId, bb.name AS bookName,
-            bv.chapter, bv.verse, bv.text
-     FROM bible_verses bv
-     JOIN bible_books bb ON bv.idBook = bb.idBook
-     WHERE bv.idBible = ? AND bv.idBook = ? AND bv.chapter = ?
-     ORDER BY bv.verse`,
-    [bibleId, bookId, chapter],
+const verseColumns = `SELECT bv.idVerse AS id, bv.idBook AS bookId, bb.name AS bookName,
+                             bv.chapter, bv.verse, bv.text
+                      FROM bible_verses bv JOIN bible_books bb ON bv.idBook = bb.idBook`
+const verseOrder = "ORDER BY bv.idBook, bv.chapter, bv.verse, bv.idVerse"
+
+export async function getVerses(bibleId: number, bookId: number, chapter?: number): Promise<Verse[]> {
+  const [rows] = await getPool().query<(RowDataPacket & Verse)[]>(
+    `${verseColumns}
+     WHERE bv.idBible = ? AND bv.idBook = ? ${chapter === undefined ? "" : "AND bv.chapter = ?"}
+     ${verseOrder}`,
+    chapter === undefined ? [bibleId, bookId] : [bibleId, bookId, chapter],
   )
-  return rows as Verse[]
+  return mergeVerseFragments(rows)
+}
+
+/** Solo referencias de varias partes, para reparar descargas anteriores. */
+export async function getSplitVerses(bibleId: number): Promise<Verse[]> {
+  const [rows] = await getPool().query<(RowDataPacket & Verse)[]>(
+    `${verseColumns}
+     JOIN (
+       SELECT idBook, chapter, verse FROM bible_verses
+       WHERE idBible = ?
+       GROUP BY idBook, chapter, verse HAVING COUNT(*) > 1
+     ) parts ON parts.idBook = bv.idBook AND parts.chapter = bv.chapter AND parts.verse = bv.verse
+     WHERE bv.idBible = ?
+     ${verseOrder}`,
+    [bibleId, bibleId],
+  )
+  return mergeVerseFragments(rows)
 }
 
 // NOTE LINKS CRUD FOR VERSES
@@ -537,10 +556,10 @@ export async function getAllLinks(userId: number, bibleId?: number): Promise<any
        LEFT JOIN bible_verses v
          ON v.idBible = ? AND v.idBook = l.book_id AND v.chapter = l.chapter AND v.verse = l.verse
        WHERE l.user_id = ? AND l.note_content IS NOT NULL AND l.note_content <> ''
-       ORDER BY l.updated_at DESC, l.id DESC`,
+       ORDER BY l.updated_at DESC, l.id DESC, v.idVerse`,
       [bibleId, userId],
     )
-    return rows
+    return joinTextRows(rows, (row) => row.id, "verseText")
   }
   const [rows] = await pool.query<RowDataPacket[]>(
     `SELECT l.id, l.book_id AS bookId, b.name AS bookName, l.chapter, l.verse,
@@ -717,16 +736,24 @@ export async function updateNotebookNote(
   content: string | undefined,
   tags?: string,
   notebookId?: number,
-): Promise<void> {
+  expected?: { title: string; content: string; userId: number },
+): Promise<boolean> {
   await ensureDbTables()
   const fields = Object.entries({ title, content, tags, notebook_id: notebookId })
     .filter(([, value]) => value !== undefined)
-  if (!fields.length) return
+  if (!fields.length) return true
   // Los nombres provienen de esta lista fija; los valores siempre van parametrizados.
-  await getPool().query(
-    `UPDATE bible_notebook_notes SET ${fields.map(([name]) => `${name} = ?`).join(", ")} WHERE id = ?`,
-    [...fields.map(([, value]) => value), id]
+  // La fecha sólo distingue segundos. Comprobar también la versión dentro del
+  // UPDATE cubre dos escritores que leyeron la misma nota antes de guardar.
+  const condition = expected
+    ? ` AND CAST(title AS BINARY) = CAST(? AS BINARY) AND CAST(content AS BINARY) = CAST(? AS BINARY)
+        AND notebook_id IN (SELECT id FROM bible_notebooks WHERE user_id = ?)`
+    : ""
+  const [result] = await getPool().query<ResultSetHeader>(
+    `UPDATE bible_notebook_notes SET ${fields.map(([name]) => `${name} = ?`).join(", ")} WHERE id = ?${condition}`,
+    [...fields.map(([, value]) => value), id, ...(expected ? [expected.title, expected.content, expected.userId] : [])]
   )
+  return result.affectedRows > 0
 }
 
 export async function deleteNotebookNote(id: number): Promise<void> {
@@ -1211,18 +1238,26 @@ export async function deleteNotebookNoteByJoplinId(joplinNoteId: string): Promis
 
 // BIBLE SEARCH
 export async function searchVerses(bibleId: number, query: string, limit = 100): Promise<Verse[]> {
-  const term = `%${query}%`
-  const [rows] = await getPool().query<RowDataPacket[]>(
-    `SELECT bv.idVerse AS id, bv.idBook AS bookId, bb.name AS bookName,
-            bv.chapter, bv.verse, bv.text
-     FROM bible_verses bv
-     JOIN bible_books bb ON bv.idBook = bb.idBook
-     WHERE bv.idBible = ? AND (bv.text LIKE ? OR bb.name LIKE ?)
-     ORDER BY bv.idBook, bv.chapter, bv.verse
-     LIMIT ?`,
-    [bibleId, term, term, limit],
+  const term = `%${query.replace(/[!%_]/g, "!$&")}%`
+  // Filtrar y limitar por referencia. GROUP_CONCAT solo detecta frases que
+  // cruzan una división. Nunca se usa como texto de salida (puede truncarse).
+  const [rows] = await getPool().query<(RowDataPacket & Verse)[]>(
+    `${verseColumns}
+     JOIN (
+       SELECT v.idBook, v.chapter, v.verse
+       FROM bible_verses v JOIN bible_books b ON b.idBook = v.idBook
+       WHERE v.idBible = ?
+       GROUP BY v.idBook, v.chapter, v.verse
+       HAVING MAX(v.text LIKE ? ESCAPE '!') OR MAX(b.name LIKE ? ESCAPE '!')
+          OR (COUNT(*) > 1 AND GROUP_CONCAT(TRIM(v.text) ORDER BY v.idVerse SEPARATOR ' ') LIKE ? ESCAPE '!')
+       ORDER BY v.idBook, v.chapter, v.verse
+       LIMIT ?
+     ) hit ON hit.idBook = bv.idBook AND hit.chapter = bv.chapter AND hit.verse = bv.verse
+     WHERE bv.idBible = ?
+     ${verseOrder}`,
+    [bibleId, term, term, term, limit, bibleId],
   )
-  return rows as Verse[]
+  return mergeVerseFragments(rows)
 }
 
 export async function updateAllReadersPermissions(allowedSections: string[]): Promise<number> {

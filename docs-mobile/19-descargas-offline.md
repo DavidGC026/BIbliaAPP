@@ -92,3 +92,31 @@ npm run android
 de filas y checkpoint, las escrituras simultáneas y la recuperación de la
 cola. La prueba sustituye el puente Android: bloquear la pantalla se valida
 por separado en un dispositivo/emulador.
+
+## Versículos divididos en varias partes · 15 de diciembre de 2026
+
+El lector y las descargas reúnen todas las partes antes de guardarlas en
+SQLite. La búsqueda de Biblia y el selector de versículos de las notas usan
+`lib/repo.ts`. Una referencia directa como «Salmos 119» devuelve los 176
+números también sin conexión si está descargada la versión. Cambiar de
+versión repite la consulta y descarta las respuestas de la edición anterior.
+
+`mobile/lib/offline/verseRepair.ts` actualiza las copias anteriores al cargar
+el catálogo o recuperar la conexión. Basta con abrir la app con internet.
+La consulta requiere permiso de descarga y tiene un límite de cuatro
+segundos. Solo se actualizan los versículos divididos que ya existen en el
+dispositivo. Los cambios y la marca de revisión se confirman juntos.
+Una interrupción conserva la copia, la cola y los datos personales.
+
+Ver [contrato, fuentes y pruebas](../docs/integridad-versiculos.md).
+Para comprobar una actualización, abrir Juan 12:36 en RVR1960 con una
+descarga anterior y una nota pendiente. Reconectar, cerrar y volver a abrir
+la app sin red. Debe aparecer una sola vez el número 36 con las dos partes,
+la nota y el favorito. Copiar la selección y buscar una frase de la primera
+parte.
+
+Descargas usa el mismo catálogo que el lector y consulta el número de
+versículos en SQLite incluso sin internet. Si nunca se cargó el catálogo,
+indica que hace falta una conexión y ofrece **Reintentar**. Una versión sin
+permiso de descarga deja de estar disponible sin conexión. Los errores de
+red o HTTP 503 conservan las copias anteriores.

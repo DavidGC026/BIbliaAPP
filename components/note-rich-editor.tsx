@@ -32,7 +32,7 @@ export function NoteContent({ content, className }: NoteContentProps) {
   const [height, setHeight] = useState(200)
 
   const html = useMemo(() => getEditorHtml(
-    getNoteEditorColors(),
+    getNoteEditorColors(resolvedTheme),
     normalizeNoteContentForEditor(content),
     "Default",
     {},

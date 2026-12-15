@@ -256,3 +256,28 @@ Pruebas: `npm run check:reader` comprueba el flujo visual y las respuestas demor
 El token renovado se guarda y pasa a la siguiente petición. Un 403, error de red, HTML de un proxy o JSON incompleto conserva la sesión. `/me` tiene un tiempo límite de 15 segundos. Las consultas simultáneas se agrupan y se descartan respuestas de sesiones anteriores. Cerrar sesión limpia inmediatamente el estado local y revoca en segundo plano la credencial capturada, aunque haya otra cuenta iniciando sesión.
 
 `npm run check:auth` comprueba renovación, cierre, respuestas atrasadas, caché antigua/dañada y persistencia explícita del adaptador Tauri. La prueba sustituye el host del plugin; usa el adaptador y proveedor React reales.
+
+## Texto de versículos divididos · 15 de diciembre de 2026
+
+`src/lib/offline/verseRepair.ts` consulta una vez por edición pendiente
+`/api/verses/bulk?bible=<id>&repair=1`. Actualiza las referencias que ya
+estaban guardadas y confirma la revisión en la misma transacción de Tauri.
+La base existente conserva sus notas, favoritos, lecturas y datos pendientes.
+La primera conexión permite recuperar lo que faltaba. Si se interrumpe la
+actualización, el lector mantiene la copia y lo vuelve a intentar.
+
+Las búsquedas por capítulo, rango y enlace funcionan con versiones descargadas.
+Comprobar «Salmos 119» sin internet y que al cambiar de edición se repita la
+consulta. Buscar y copiar Juan 12:36 en RVR1960 debe mostrar un único número
+y ambas partes. La vista de favoritos lee el texto corregido desde `verses`.
+
+Para regenerar solo estas fuentes desde el árbol completo, usar
+`npm run sync:shared -- --bible-only` en escritorio. La prueba de regresión
+con ambos repositorios se ejecuta desde la raíz con
+`node scripts/test_verse_integrity.cjs`.
+
+Descargas obtiene el contador desde SQLite y, si todavía no existe el
+catálogo, muestra una opción para reintentar. Una respuesta HTTP 503 al
+consultar licencias conserva la copia previa. La revocación confirmada en
+el catálogo también alcanza los capítulos sueltos. El registro del favorito
+se conserva, pero su texto local requiere permiso de descarga.

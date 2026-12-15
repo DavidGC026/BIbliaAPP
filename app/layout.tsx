@@ -2,6 +2,7 @@ import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono, Source_Serif_4, Noto_Serif_Hebrew } from 'next/font/google'
 import { ThemeProvider } from '@/components/theme-provider'
+import { getAppUrl } from '@/lib/app-url'
 import './globals.css'
 
 const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] })
@@ -21,10 +22,10 @@ const notoHebrew = Noto_Serif_Hebrew({
 })
 
 export const metadata: Metadata = {
-  title: 'Study Bible DVG',
+  metadataBase: new URL(getAppUrl()),
+  title: 'BibliaAPP · Lectura y estudio bíblico',
   description:
-    'Lee la Biblia Reina Valera 1960 y guarda tus notas de estudio en tu libreta personal.',
-  generator: 'v0.app',
+    'Lee y escucha la Biblia, compara versiones y guarda tus notas de estudio.',
   icons: {
     icon: [
       {

@@ -1,3 +1,7 @@
+import { randomUUID } from "node:crypto"
+import { readFileSync } from "node:fs"
+import { PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from "next/constants.js"
+
 const evalSource = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""
 
 const csp = [
@@ -37,6 +41,15 @@ const nextConfig = {
     return [
       {
         source: "/:path*",
+        has: [{ type: "host", value: "biblia2\\.dvguzman\\.com" }],
+        headers: [
+          { key: "Strict-Transport-Security", value: "max-age=31536000" },
+          // El túnel comparte caché entre HTTP y HTTPS. Mantener la caché local del navegador.
+          { key: "Cloudflare-CDN-Cache-Control", value: "no-store" },
+        ],
+      },
+      {
+        source: "/:path*",
         headers: [
           {
             key: "Content-Security-Policy",
@@ -48,4 +61,17 @@ const nextConfig = {
   },
 }
 
-export default nextConfig
+// El contenedor de producción arranca con "next start" después del intercambio
+// de .next. Recuperar el ID del propio build evita exigir las variables del
+// proceso de compilación y mantiene la misma URL versionada en HTML y cliente.
+export default function config(phase) {
+  if (phase === PHASE_PRODUCTION_BUILD) {
+    const id = process.env.BIBLIA_DEPLOYMENT_ID || process.env.NEXT_DEPLOYMENT_ID || randomUUID()
+    return { ...nextConfig, deploymentId: id, generateBuildId: async () => id }
+  }
+  if (phase === PHASE_PRODUCTION_SERVER) {
+    const id = readFileSync(new URL("./.next/BUILD_ID", import.meta.url), "utf8").trim()
+    return { ...nextConfig, deploymentId: id }
+  }
+  return nextConfig
+}

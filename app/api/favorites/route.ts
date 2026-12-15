@@ -1,3 +1,4 @@
+import { joinTextRows } from "@/lib/verse-fragments"
 import { type NextRequest, NextResponse } from "next/server"
 import { getPool } from "@/lib/mysql"
 import { getSession } from "@/lib/auth"
@@ -14,12 +15,13 @@ export async function GET(req: NextRequest) {
        JOIN bible_books b ON f.book_id = b.idBook
        JOIN bible_verses v ON v.idBible = f.bible_id AND v.idBook = f.book_id AND v.chapter = f.chapter AND v.verse = f.verse
        WHERE f.user_id = ?
-       ORDER BY f.created_at DESC`,
+       ORDER BY f.created_at DESC, f.id DESC, v.idVerse`,
       [user.userId]
     )
 
     const allowedIds = new Set((await listAccessibleBibles(req)).map((bible) => bible.bibleId))
-    return NextResponse.json({ favorites: rows.filter((row) => allowedIds.has(Number(row.bible_id))) })
+    const visible = rows.filter((row) => allowedIds.has(Number(row.bible_id)))
+    return NextResponse.json({ favorites: joinTextRows(visible, (row) => row.id, "verse_text") })
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Error desconocido" },

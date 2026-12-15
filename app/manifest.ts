@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Lee la Biblia, guarda notas, sigue planes de lectura y conéctate con tu comunidad cristiana.",
     start_url: "/",
     display: "standalone",
-    background_color: "#0f172a",
-    theme_color: "#10b981",
+    background_color: "#faf7f1",
+    theme_color: "#a36216",
     orientation: "portrait",
     categories: ["books", "lifestyle", "education"],
     icons: [
