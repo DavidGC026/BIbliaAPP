@@ -4,6 +4,12 @@ Registro cronológico de cambios en `desktop/`. Lo más reciente arriba.
 
 ---
 
+## 2026-12-15 — 0.5.0
+
+- [Mis notas](21-notas-documentos.md) reúne las libretas con un buscador, filtro de pendientes y cinco plantillas.
+- El editor Tiptap se abre por defecto. Incorpora tareas, índice, enlaces, resaltado, búsqueda y reemplazo, modo concentración e intercambio de documentos DOCX.
+- Los borradores se separan por cuenta. La sincronización conserva las modificaciones que se hagan mientras se confirma una edición anterior.
+
 ## 2026-12-15 — 0.4.4
 
 - El buscador de descargas admite frases con o sin tilde, mayúsculas y diéresis. El resultado y la copia conservan la escritura de la edición. Los signos que se teclean se buscan literalmente.

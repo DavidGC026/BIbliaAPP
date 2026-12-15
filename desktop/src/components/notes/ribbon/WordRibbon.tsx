@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
 import {
   getRibbonCollapsed,
@@ -39,13 +39,14 @@ export function WordRibbon({ tabs, belowRibbon }: Props) {
   const [manualId, setManualId] = useState(() => getRibbonTab(tabs[0]?.id ?? ""));
 
   const contextualTab = tabs.find((tab) => tab.contextual);
-  // La contextual manda mientras exista; al desaparecer se vuelve a la que el
-  // usuario tenia elegida a mano.
-  const activeTab =
-    contextualTab ?? tabs.find((tab) => tab.id === manualId) ?? tabs[0];
+  const [preferContext, setPreferContext] = useState(true);
+  useEffect(() => { setPreferContext(true); }, [contextualTab?.id]);
+  const activeTab = (preferContext ? contextualTab : null) ??
+    tabs.find((tab) => tab.id === manualId) ?? tabs[0];
 
   function selectTab(id: string) {
-    setManualId(id);
+    setPreferContext(id === contextualTab?.id);
+    if (id !== contextualTab?.id) setManualId(id);
     // Solo se recuerda una pestaña fija: las contextuales son efimeras.
     if (!tabs.find((tab) => tab.id === id)?.contextual) saveRibbonTab(id);
     // Pulsar una pestaña con la cinta contraida la despliega.
@@ -96,7 +97,7 @@ export function WordRibbon({ tabs, belowRibbon }: Props) {
 
       {/* grid-template-rows anima la altura sin necesitar un alto fijo. */}
       <div className={`ribbon-body ${collapsed ? "ribbon-body-collapsed" : ""}`}>
-        <div className="ribbon-body-inner">
+        <div className="ribbon-body-inner" inert={collapsed}>
           <div className="ribbon-groups" role="tabpanel">
             {activeTab?.render()}
           </div>

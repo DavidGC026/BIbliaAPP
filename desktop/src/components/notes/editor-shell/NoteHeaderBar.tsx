@@ -10,6 +10,7 @@ type Props = {
   onSave: () => void;
   onShare: () => void;
   onExportPdf: () => void;
+  onExportWord: () => void;
   onDelete: () => void;
   canDelete: boolean;
   busy?: boolean;
@@ -37,6 +38,7 @@ export function NoteHeaderBar({
   onSave,
   onShare,
   onExportPdf,
+  onExportWord,
   onDelete,
   canDelete,
   busy,
@@ -47,8 +49,8 @@ export function NoteHeaderBar({
       <button
         type="button"
         onClick={onBack}
-        title="Volver a la libreta"
-        aria-label="Volver a la libreta"
+        title="Volver a las notas"
+        aria-label="Volver a las notas"
         className="note-icon-btn"
       >
         <Icon name="arrow-left" size={17} />
@@ -75,6 +77,7 @@ export function NoteHeaderBar({
         onSave={onSave}
         onShare={onShare}
         onExportPdf={onExportPdf}
+        onExportWord={onExportWord}
         onDelete={onDelete}
         canDelete={canDelete}
         busy={busy}

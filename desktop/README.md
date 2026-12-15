@@ -2,7 +2,7 @@
 
 Cliente de escritorio (**Tauri v2 + React**) para lectura bíblica, comunidad y grupos.
 
-**Versión:** 0.4.4 · **Plataformas:** Arch Linux, Debian/Ubuntu, Windows
+**Versión:** 0.5.0 · **Plataformas:** Arch Linux, Debian/Ubuntu, Windows
 
 ---
 
@@ -35,7 +35,7 @@ npm run pack:win       # Windows (.msi + .exe) — requiere SO Windows
 ## Instalar en Arch
 
 ```bash
-sudo pacman -U packaging/arch/bibliaapp-desktop-0.4.4-1-x86_64.pkg.tar.zst
+sudo pacman -U packaging/arch/bibliaapp-desktop-0.5.0-1-x86_64.pkg.tar.zst
 ```
 
 El paquete se genera en `desktop/packaging/arch/` con `npm run pack:arch`.

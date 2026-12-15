@@ -10,7 +10,6 @@ import {
   purgeDeletedNotebook,
   repairNotebookData,
   setNotebookServerId,
-  setNoteServerId,
   upsertNoteFromServer,
   upsertNotebookFromServer,
 } from "@/lib/offline/notesStore";
@@ -158,18 +157,18 @@ async function pushDirtyNotesOnly() {
 
       if (!sid) {
         const res = await api.createNotebookNote(nbSid, title, note.content);
-        await setNoteServerId(note.id, res.id);
+        await markNoteSynced(note, res.id);
         continue;
       }
 
       try {
         await api.updateNotebookNote(sid, title, note.content, tags);
-        await markNoteSynced(note.id);
+        await markNoteSynced(note);
       } catch (err) {
         const status = (err as { status?: number })?.status;
         if (status === 404) {
           const res = await api.createNotebookNote(nbSid, title, note.content);
-          await setNoteServerId(note.id, res.id);
+          await markNoteSynced(note, res.id);
         } else {
           throw err;
         }

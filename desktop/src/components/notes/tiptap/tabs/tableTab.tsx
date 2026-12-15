@@ -1,3 +1,4 @@
+import { BlockActions } from "../BlockActions";
 import { RibbonButton, RibbonDivider } from "../RibbonButton";
 import type { RibbonTab } from "../ribbonTypes";
 
@@ -90,6 +91,7 @@ export const tableTab: RibbonTab = {
       >
         Borrar tabla
       </RibbonButton>
+        <BlockActions editor={editor} />
     </>
   ),
 };

@@ -1,3 +1,4 @@
+import { createNoteHistory, withNoteHistory } from "./note-history"
 import { getPool } from "./mysql"
 import { joinTextRows, mergeVerseFragments } from "./verse-fragments"
 import type { Book, Verse, NoteLink, BibleVersion } from "./types"
@@ -60,6 +61,8 @@ async function _ensureDbTables(): Promise<void> {
       FOREIGN KEY (notebook_id) REFERENCES bible_notebooks(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `)
+
+  await pool.query(createNoteHistory)
 
   // 3. Verse note links table (local DB, not Joplin)
   await pool.query(`
@@ -749,11 +752,15 @@ export async function updateNotebookNote(
     ? ` AND CAST(title AS BINARY) = CAST(? AS BINARY) AND CAST(content AS BINARY) = CAST(? AS BINARY)
         AND notebook_id IN (SELECT id FROM bible_notebooks WHERE user_id = ?)`
     : ""
-  const [result] = await getPool().query<ResultSetHeader>(
-    `UPDATE bible_notebook_notes SET ${fields.map(([name]) => `${name} = ?`).join(", ")} WHERE id = ?${condition}`,
-    [...fields.map(([, value]) => value), id, ...(expected ? [expected.title, expected.content, expected.userId] : [])]
-  )
-  return result.affectedRows > 0
+  const run = async (db: Pick<ReturnType<typeof getPool>, "query">) => {
+    const [result] = await db.query<ResultSetHeader>(
+      `UPDATE bible_notebook_notes SET ${fields.map(([name]) => `${name} = ?`).join(", ")} WHERE id = ?${condition}`,
+      [...fields.map(([, value]) => value), id, ...(expected ? [expected.title, expected.content, expected.userId] : [])]
+    )
+    return result.affectedRows > 0
+  }
+  if (title === undefined && content === undefined) return run(getPool())
+  return withNoteHistory(id, title, content, run)
 }
 
 export async function deleteNotebookNote(id: number): Promise<void> {

@@ -1,6 +1,6 @@
 # 17 — Notas como herramienta de productividad general
 
-Mejoras en la sección de notas móvil (julio 2026) para que funcione como un espacio de apuntes profesional, no limitado al uso bíblico.
+La [guía de diciembre de 2026](./43-notas-tareas-y-word.md) describe la pantalla actual, las plantillas, las tareas y el intercambio con Word.
 
 ---
 
@@ -20,13 +20,13 @@ La pestaña **Notas** ahora comunica y organiza mejor casos de uso generales:
 
 | Área | Mejora |
 |------|--------|
-| Entrada de Notas | Texto más general y tabs `Notas`, `Diario`, `Biblioteca` |
+| Entrada de Notas | Recientes, Libretas, Fijadas y Pendientes dentro de la pestaña Notas |
 | Lista de libretas | Búsqueda por nombre, métricas de libretas/notas/palabras y orden por última actividad |
 | Tarjetas de libreta | Muestran cantidad de notas y fecha de última actualización |
 | Detalle de libreta | Búsqueda dentro de contenido HTML limpio, orden por recientes/A-Z/largas y resumen de notas/palabras/última actividad |
 | Tarjetas de nota | Preview sin HTML, tags existentes y estimación de lectura |
 | Editor | Estado de guardado visible, conteo de palabras, lectura estimada y control de vista previa sin emojis |
-| Inicio | Acción **Nota rápida** que abre una nota nueva en la primera libreta o crea `Notas rápidas` |
+| Inicio | **Nota rápida** prefiere la libreta `Notas rápidas`, usa la primera disponible o crea una si la lista está vacía |
 | Organización | Notas fijadas arriba, mover a otra libreta y compartir como texto |
 | Inserción bíblica | Modal de versículos con filtro por texto y navegación de capítulo |
 
@@ -74,7 +74,7 @@ npm run android
 2. Crea varias libretas; busca por nombre y revisa que las métricas cambien.
 3. Entra a una libreta con notas, busca texto que esté dentro del contenido enriquecido.
 4. Cambia el orden entre **Recientes**, **A-Z** y **Largas**.
-5. Edita una nota y confirma que el estado de guardado, palabras y minutos se actualicen.
+5. Edita una nota y confirma que el estado de guardado y palabras se actualicen.
 6. Activa **Vista previa** y vuelve a **Editar** sin perder contenido.
 7. Desde Inicio, toca **Nota rápida**; debe abrir el editor en una libreta existente o crear `Notas rápidas`.
 8. En una libreta, fija una nota y verifica que suba al inicio.

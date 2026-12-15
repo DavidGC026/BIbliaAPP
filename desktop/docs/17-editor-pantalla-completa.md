@@ -1,5 +1,7 @@
 # 17 — Editor de notas a pantalla completa con cinta estilo Word
 
+> Documento histórico. La interfaz vigente usa Tiptap por defecto. Consulta [Mis notas y edición de documentos](./21-notas-documentos.md).
+
 Rediseño de la pantalla del editor de notas para que el cuerpo del documento sea
 el elemento dominante y las herramientas se organicen en una cinta superior
 contraíble. Julio 2026.

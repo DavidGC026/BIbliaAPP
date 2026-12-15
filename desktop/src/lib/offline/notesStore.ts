@@ -243,7 +243,8 @@ export async function upsertNoteFromServer(n: NotebookNote) {
        tags = excluded.tags,
        updated_at = excluded.updated_at,
        dirty = 0,
-       deleted = 0`,
+       deleted = 0
+     WHERE notes.dirty = 0`,
     [
       rowId,
       n.id,
@@ -269,16 +270,20 @@ export async function setNotebookServerId(localId: number, serverId: number) {
   await run("UPDATE notebooks SET server_id = ?, dirty = 0 WHERE id = ?", [serverId, localId]);
 }
 
-export async function setNoteServerId(localId: number, serverId: number) {
-  await run("UPDATE notes SET server_id = ?, dirty = 0 WHERE id = ?", [serverId, localId]);
+/** La respuesta de red solo confirma la revisión que se envió. Si la nota
+ * cambió durante el envío conserva su id remoto y permanece en la cola. */
+export async function markNoteSynced(note: NoteRow, serverId?: number) {
+  await run(
+    `UPDATE notes SET server_id = COALESCE(?, server_id),
+       dirty = CASE WHEN updated_at = ? AND deleted = ? AND title = ? AND content = ? AND tags = ?
+                    THEN 0 ELSE 1 END
+     WHERE id = ?`,
+    [serverId ?? null, note.updated_at, note.deleted, note.title, note.content, note.tags, note.id],
+  );
 }
 
 export async function markNotebookSynced(localId: number) {
   await run("UPDATE notebooks SET dirty = 0 WHERE id = ?", [localId]);
-}
-
-export async function markNoteSynced(localId: number) {
-  await run("UPDATE notes SET dirty = 0 WHERE id = ?", [localId]);
 }
 
 export async function purgeDeletedNotebook(localId: number) {

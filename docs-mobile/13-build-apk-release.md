@@ -1,8 +1,8 @@
 # 13 — Preparar el APK de distribución directa
 
-## Android 4.5.4 · código 63
+## Android 4.6.0 · código 64
 
-El APK universal `BibliaAPP-4.5.4-dvg-release.apk` actualiza las versiones 4.5.2 y 4.5.3 sin desinstalarla. La versión para ARM64 se llama `BibliaAPP-4.5.4-dvg-arm64-release.apk`. Ambas usan el paquete `com.bibliaapp.mobile`, la firma de distribución y los esquemas `bibliaapp` y `bibliaapp-internal`.
+El APK universal `BibliaAPP-4.6.0-dvg-release.apk` actualiza las versiones 4.5.2, 4.5.3 y 4.5.4 sin desinstalarla. La versión para ARM64 se llama `BibliaAPP-4.6.0-dvg-arm64-release.apk`. Ambas usan el paquete `com.bibliaapp.mobile`, la firma de distribución y los esquemas `bibliaapp` y `bibliaapp-internal`.
 
 El catálogo se elige por la variante interna. El identificador de distribución se activa de forma explícita, según la [guía de variantes](./26-variantes-y-licencias-biblicas.md). Los perfiles normales de Expo no cambian. Tras actualizar, abrir el lector con conexión para que [se reparen los textos descargados](./19-descargas-offline.md).
 

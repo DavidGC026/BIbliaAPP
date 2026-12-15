@@ -76,7 +76,11 @@ test('inicializar un esquema vacío no crea cuentas ni contraseñas administrati
     } }],
   });
   const compiled = new Module(file, module); compiled.filename = file; compiled.paths = Module._nodeModulePaths(path.dirname(file));
-  compiled.require = id => id === 'empty-database' ? { getPool: () => ({ query: async sql => { statements.push(sql); return [[], []]; } }) } : Module.prototype.require.call(compiled, id);
+  const db = {
+    getConnection: async () => db, beginTransaction() {}, rollback() {}, release() {},
+    query: async sql => { statements.push(sql); return [/FOR UPDATE/.test(sql) ? [{ title: 'Antes', content: 'Original' }] : [], []]; }
+  };
+  compiled.require = id => id === 'empty-database' ? { getPool: () => db } : Module.prototype.require.call(compiled, id);
   compiled._compile(result.outputFiles[0].text, file);
   await compiled.exports.ensureDbTables();
   assert.ok(statements.some(sql => /CREATE TABLE IF NOT EXISTS users/i.test(sql)));

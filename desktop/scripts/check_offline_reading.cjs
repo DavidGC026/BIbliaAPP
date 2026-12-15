@@ -46,5 +46,18 @@ module.exports = async function checkOfflineReading(study, reload) {
   assert.equal((await offline.repoGetCrossReferences(127, 19, 23, 1)).references[0].text, 'Palabra en B127');
   assert.deepEqual((await offline.repoGetChapterArcs()).keys, [19023, 43001]);
   assert.equal((await restored.repoGetStudyChapter('commentaries', { bibleId: 149, bookId: 19, chapter: 23 })).source, 'local');
+  const { notesStore } = restored;
+  const [pending] = await notesStore.getDirtyNotes();
+  const edited = '<p>Después de la primera versión.</p>';
+  await offline.repoUpdateNotebookNote(note.id, 'Texto actualizado', edited);
+  await notesStore.markNoteSynced(pending, 334);
+  assert.equal((await notesStore.getDirtyNotes()).length, 1, 'un acuse antiguo mantiene la edición nueva en la cola');
+  await notesStore.upsertNoteFromServer({ ...note, id: 334, createdAt: '2026-01-01', updatedAt: '2026-01-02' });
+  assert.equal((await offline.repoGetNotebookNote(334)).note.content, edited);
+  assert.equal((await offline.repoSearchNotes('despues')).notes[0].id, 334);
+  assert.equal((await offline.repoListRecentNotebookNotes()).notes[0].notebookName, 'Lectura sin red');
+  await notesStore.markNoteSynced((await notesStore.getDirtyNotes())[0]);
+  assert.equal((await notesStore.getDirtyNotes()).length, 0);
+  console.log('ok notas: búsqueda entre libretas y protección frente a confirmaciones atrasadas');
   console.log('ok PC sin red: dos versiones, búsqueda, libretas, notas, subrayados, favoritos, Strong, referencias, mapa y comentarios conservados al reiniciar');
 };

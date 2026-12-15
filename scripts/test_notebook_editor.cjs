@@ -57,6 +57,7 @@ test('Notas web', async t => {
       return request();
     }
     if (url === '/api/notebooks') return Response.json({ userId: 7, notebooks: [{ id: 4, name: 'Domingo' }] });
+    if (url === '/api/notebooks/library') return listError ? new Response('', { status: 503 }) : Response.json({ userId: 7, before: null, notes: [{ ...note, content: 'Texto', tasks: {done:0,total:0} }] });
     if (url === '/api/notebooks/4/notes') return listError ? new Response('', { status: 503 }) : Response.json({ userId: 7, notes: [note] });
     if (url === '/api/notebooks/notes/42') return Response.json(detail);
     throw new Error('Solicitud inesperada');
@@ -112,7 +113,7 @@ test('Notas web', async t => {
     await edit(title, 'Título del reintento');
     await click('[aria-label="Más acciones"]');
     await click('[role="menuitem"]');
-    assert.equal(find('textarea'), null);
+    assert.ok(find('textarea').closest('[hidden]'));
     request = () => new Response('', { status: 503 });
     await click(back);
     assert.equal(find(save).textContent, 'Reintentar');
@@ -123,7 +124,7 @@ test('Notas web', async t => {
     assert.equal(written.at(-1).body.content, '<p>Después</p>');
     assert.equal(find(save).textContent, 'Guardado');
     await click(back);
-    assert.equal(find('h4').textContent, 'Título del reintento');
+    assert.equal(find('.nl-entry-title strong').textContent, 'Título del reintento');
     assert.equal(pendingDrafts(7).length, 0);
     listError = false;
   });

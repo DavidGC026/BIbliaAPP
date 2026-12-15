@@ -1,5 +1,5 @@
 /**
- * Prueba de concepto: comprueba que el HTML real de las notas sobrevive un
+ * Comprueba que el HTML real de las notas sobrevive un
  * ida y vuelta por el modelo de documento de Tiptap.
  *
  * Ejecutar con:  npx tsx src/lib/tiptap/__roundtrip__.ts
@@ -62,6 +62,26 @@ const HANDLE =
   "</div></div>";
 
 const cases: Case[] = [
+  {
+    name: "Pendientes anidados con estado, realce e interlineado",
+    html: '<ul data-type="taskList"><li data-type="taskItem" data-checked="true"><label><input type="checkbox" checked></label><div>' +
+      '<p><span style="background-color: #fde68a; line-height: 2">Estudiar</span></p>' +
+      '<ul data-type="taskList"><li data-type="taskItem" data-checked="false"><div><p>Leer</p></div></li></ul></div></li></ul>',
+    expect: ['li[data-checked="true"] input[checked]', 'li li[data-checked="false"]', 'span[style*="background-color"][style*="line-height"]'],
+  },
+  {
+    name: "Referencias, Strong y enlaces sin controles ni código ejecutable",
+    html: '<blockquote class="biblia-verse-quote" data-bible="149" data-ref="JHN.3.16"><strong data-verse="16" onclick="x()">Juan</strong></blockquote>' +
+      '<aside class="biblia-dict-entry" data-strong="H0430" data-lang="he"><a href="javascript:void(0)">Entrada</a></aside>' +
+      '<p><a href="https://example.org/">Sitio</a> <a href="javascript:void(0)">Texto</a></p>',
+    expect: ['blockquote[data-ref="JHN.3.16"][data-bible="149"] strong[data-verse="16"]', 'aside[data-strong="H0430"][data-lang="he"]', 'a[href="https://example.org/"]'],
+    reject: ['[onclick]', '[href^="javascript:"]'],
+  },
+  {
+    name: "Imagen anterior sin envoltorio y con descripción",
+    html: '<img src="/uploads/previa.png" alt="Portada">',
+    expect: ['.note-image-block img[alt="Portada"]'],
+  },
   {
     name: "Formato basico (negrita, cursiva, subrayado, listas)",
     html:
@@ -261,4 +281,6 @@ for (const testCase of interop) {
 }
 
 console.log(`\n  ${interopPassed} correctos, ${interopFailed} fallidos\n`);
+const { testWorkspace } = await import("./__workspace__");
+await testWorkspace();
 process.exit(failed === 0 && interopFailed === 0 ? 0 : 1);

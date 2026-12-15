@@ -85,16 +85,18 @@ const COLOR_KEY = "bibliaapp_note_favorite_colors";
 
 export function getNoteFont(noteId: number | null): string {
   if (noteId == null) return "default";
-  return localStorage.getItem(FONT_KEY(noteId)) ?? "default";
+  try { return localStorage.getItem(FONT_KEY(noteId)) ?? "default"; } catch { return "default"; }
 }
 
 export function saveNoteFont(noteId: number, fontId: string) {
-  if (fontId === "default") localStorage.removeItem(FONT_KEY(noteId));
-  else localStorage.setItem(FONT_KEY(noteId), fontId);
+  try {
+    if (fontId === "default") localStorage.removeItem(FONT_KEY(noteId));
+    else localStorage.setItem(FONT_KEY(noteId), fontId);
+  } catch { /* La preferencia local es opcional. */ }
 }
 
 export function deleteNoteFont(noteId: number) {
-  localStorage.removeItem(FONT_KEY(noteId));
+  saveNoteFont(noteId, "default");
 }
 
 export function getNoteFontFamily(fontId: string): string {
@@ -130,5 +132,5 @@ export function getFavoriteNoteColors(): string[] {
 }
 
 export function saveFavoriteNoteColors(colors: string[]) {
-  localStorage.setItem(COLOR_KEY, JSON.stringify(colors.slice(0, 16)));
+  try { localStorage.setItem(COLOR_KEY, JSON.stringify(colors.slice(0, 16))); } catch { /* Solo esta sesión. */ }
 }

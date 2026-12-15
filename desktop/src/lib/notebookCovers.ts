@@ -42,7 +42,7 @@ export function htmlToPlain(html: string) {
   if (!/<[a-z][^>]*>/i.test(html)) return html.trim();
   return html
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|li|h[1-6]|blockquote|tr)>/gi, "\n")
+    .replace(/<\/(p|div|li|h[1-6]|blockquote|aside|tr|td|th)>/gi, "\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/g, "&")
@@ -60,7 +60,7 @@ export function plainToHtml(text: string) {
   if (/<[a-z][^>]*>/i.test(t)) return t;
   return t
     .split(/\n{2,}/)
-    .map((p) => `<p>${escapeHtml(p.replace(/\n/g, " "))}</p>`)
+    .map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
     .join("");
 }
 

@@ -4,7 +4,8 @@ import {
   DevotionalEditorView,
   DevotionalsView,
 } from "@/pages/notes/DevotionalsView";
-import { NotebookDetailView } from "@/pages/notes/NotebookDetailView";
+import type { NewNoteData, WorkspaceFilters } from "@/lib/noteWorkspace";
+import "@/styles/notes.css";
 import { NotebookListView } from "@/pages/notes/NotebookListView";
 import { NoteEditorView } from "@/pages/notes/NoteEditorView";
 import {
@@ -20,8 +21,7 @@ type NotesSection = "libretas" | "diario" | "libros" | "planes";
 
 type View =
   | { kind: "hub" }
-  | { kind: "notebook"; id: number }
-  | { kind: "note-edit"; notebookId: number; noteId: number | null }
+  | { kind: "note-edit"; notebookId: number; noteId: number | null; seed?: NewNoteData }
   | { kind: "devotional-edit"; id: number | null }
   | { kind: "book"; id: number };
 
@@ -44,6 +44,8 @@ export function NotesPage({
   const { user } = useAuth();
   const [section, setSection] = useState<NotesSection>("libretas");
   const [view, setView] = useState<View>({ kind: "hub" });
+  const [notebookId, setNotebookId] = useState<number | null>(null);
+  const [filters, setFilters] = useState<WorkspaceFilters>({ query: "", pending: false, order: "date" });
   const allowed = parseAllowedSections(user?.allowedSections);
   const visibleTabs = TABS.filter(
     (item) =>
@@ -60,6 +62,7 @@ export function NotesPage({
   useEffect(() => {
     if (!targetNote) return;
     setSection("libretas");
+    setNotebookId(targetNote.notebookId);
     setView({
       kind: "note-edit",
       notebookId: targetNote.notebookId,
@@ -80,8 +83,9 @@ export function NotesPage({
         <NoteEditorView
           notebookId={view.notebookId}
           noteId={view.noteId}
-          onBack={() => setView({ kind: "notebook", id: view.notebookId })}
-          onSaved={() => setView({ kind: "notebook", id: view.notebookId })}
+          key={view.noteId ?? "new"}
+          seed={view.seed}
+          onBack={goHub}
         />
       </div>
     );
@@ -99,23 +103,6 @@ export function NotesPage({
     );
   }
 
-  if (view.kind === "notebook") {
-    return (
-      <div className="desktop-page p-6">
-        <NotebookDetailView
-          notebookId={view.id}
-          onBack={goHub}
-          onEditNote={(noteId) =>
-            setView({ kind: "note-edit", notebookId: view.id, noteId })
-          }
-          onNewNote={() =>
-            setView({ kind: "note-edit", notebookId: view.id, noteId: null })
-          }
-        />
-      </div>
-    );
-  }
-
   if (view.kind === "book") {
     return (
       <div className="desktop-page p-6">
@@ -125,38 +112,27 @@ export function NotesPage({
   }
 
   return (
-    <div className="desktop-page space-y-6 p-6">
+    <div className="desktop-page notes-page">
       <OfflineBanner />
-      <header>
-        <h1 className="text-2xl font-bold text-foreground">Notas</h1>
-        <p className="text-sm text-muted-foreground">
-          Libretas, diario espiritual y biblioteca personal.
-        </p>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-serif text-3xl font-semibold text-foreground">Notas</h1>
+        <div className="section-tabs" aria-label="Secciones de Notas">
+          {visibleTabs.map((t) => (
+            <button key={t.key} type="button" aria-pressed={section === t.key}
+              onClick={() => { setSection(t.key); goHub(); }}>
+              {t.label}
+            </button>
+          ))}
+        </div>
       </header>
-
-      <div className="flex rounded-lg border border-border p-1">
-        {visibleTabs.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => {
-              setSection(t.key);
-              goHub();
-            }}
-            className={`flex-1 rounded-md px-3 py-2 text-sm font-semibold ${
-              section === t.key
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
 
       {section === "libretas" ? (
         <NotebookListView
-          onOpenNotebook={(id) => setView({ kind: "notebook", id })}
+          notebookId={notebookId}
+          onChooseNotebook={setNotebookId}
+          filters={filters}
+          setFilters={setFilters}
+          onEditNote={(bookId, noteId, seed) => setView({ kind: "note-edit", notebookId: bookId, noteId, seed })}
         />
       ) : null}
       {section === "diario" ? (

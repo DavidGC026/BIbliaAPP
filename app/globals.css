@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import './vendor/shadcn-utilities.css';
+@import './notes-workspace.css';
 
 /* Los temas sepia-dark, midnight, forest, dvg y ubg son paletas oscuras:
    deben activar las variantes `dark:` igual que la clase .dark */

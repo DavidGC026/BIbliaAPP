@@ -33,6 +33,7 @@ Cliente de escritorio (Tauri v2 + React) para congregaciones. Consume la API RES
 | 18  | [18-bloques-sin-controles-incrustados.md](./18-bloques-sin-controles-incrustados.md) | Bloques sin barras internas y pestañas contextuales |
 | 19  | [19-release-arch-0.3.4.md](./19-release-arch-0.3.4.md) | Paridad de tema DVG, fix de versión mostrada y paquete Arch 0.3.4 |
 | 20  | [20-paridad-diseno-lector-audio-y-moderacion-web.md](./20-paridad-diseno-lector-audio-y-moderacion-web.md) | Paridad con diseño web: modo párrafos, capitular, audio Kokoro TTS y moderación UGC |
+| 21  | [21-notas-documentos.md](./21-notas-documentos.md) | Mis notas, Tiptap, plantillas, Word y recuperación |
 
 Regla Cursor para agentes: [`.cursor/rules/desktop.mdc`](../../.cursor/rules/desktop.mdc)
 

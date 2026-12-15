@@ -1,21 +1,15 @@
-import { useState, useEffect, useCallback, useMemo, useImperativeHandle, type Ref } from "react"
+import { useState, useRef, useEffect, useCallback, useMemo, useImperativeHandle, type Ref } from "react"
 import useSWR from "swr"
 import { fetcher } from "@/lib/fetcher"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import {
-  countNoteWords,
-  estimateNoteReadMinutes,
-  isNotePinned,
-  noteHtmlToPlainText,
-  stripNotePreview,
-  NOTE_TAGS,
-  parseNoteTags,
-  togglePinnedNoteTag,
-} from "@/lib/notebook-covers"
-import { NoteContent, NoteRichEditor } from "@/components/note-rich-editor"
-import { fetchNotebooks, notesKey, useNotebookEditor, usePendingDrafts } from "@/components/notes/use-notebook-editor"
+import { countNoteWords, togglePinnedNoteTag } from "@/lib/notebook-covers"
+import { initialFilter, Library, readLibrary } from "@/components/notes/library"
+import { HistoryDialog } from "@/components/notes/history-dialog"
+import { plainDocument, printNote } from "@/components/notes/note-transfer"
+import { NoteContent, NoteRichEditor, type NoteRichEditorHandle } from "@/components/note-rich-editor"
+import { fetchNotebooks, useNotebookEditor, usePendingDrafts } from "@/components/notes/use-notebook-editor"
 import { NoteDraftNotice, DraftLinks } from "@/components/notes/editor-shell/note-draft-notice"
 import { removeDraft, type NoteSelection } from "@/lib/note-drafts"
 import { pendingWriter } from "@/lib/notebook-writer"
@@ -24,28 +18,16 @@ import { useImmersiveViewport } from "@/components/notes/editor-shell/use-immers
 import { insertHtmlIntoNoteContent } from "@/lib/note-content"
 import { 
   ChevronRight, 
-  Plus, 
   Search, 
-  Trash2,
   X,
-  ArrowLeft,
   Loader2,
   BookOpen,
-  FolderPlus,
-  Book,
-  Edit2,
   Sparkles,
-  FileText,
-  Calendar,
   Upload,
-  Pin,
-  PinOff,
-  FolderInput,
-  Share2,
   Languages,
 } from "lucide-react"
 
-const AVAILABLE_TAGS = NOTE_TAGS
+
 
 const PRESET_COVERS = [
   { id: "grad-purple", label: "Púrpura Imperial", class: "bg-gradient-to-br from-indigo-950 via-purple-900 to-rose-800" },
@@ -197,17 +179,13 @@ export function NotebookSidebar({
   const [dictionaryBrowse, setDictionaryBrowse] = useState(false)
   const [selectedDictionaryEntry, setSelectedDictionaryEntry] = useState<StrongEntry | null>(null)
 
-  // Filtros de búsqueda
-  const [notebookSearch, setNotebookSearch] = useState("")
-  const [searchQuery, setSearchQuery] = useState("")
-  const [sortBy, setSortBy] = useState<"recent" | "title" | "long">("recent")
+  const [filter, setFilter] = useState(initialFilter)
+  const [history, setHistory] = useState(false)
+  const editorRef = useRef<NoteRichEditorHandle>(null)
   const [moveTarget, setMoveTarget] = useState<NotebookNote | null>(null)
-
-  const { data: notesData, mutate: mutateNotes, isLoading: notesLoading, error: notesError } = useSWR<{ notes: NotebookNote[] }>(
-    activeNotebookId ? notesKey(userId, activeNotebookId) : null,
-    fetchNotebooks,
+  const { data: notes, mutate: mutateNotes, isLoading: notesLoading, error: notesError } = useSWR(
+    ["/api/notebooks/library", userId] as const, readLibrary,
   )
-  const notes = notesData?.notes ?? []
 
   // SWR queries for inserting verses
   const { data: insertBiblesData } = useSWR<{ bibles: BibleVersion[]; defaultBibleId: number | null }>(
@@ -298,13 +276,12 @@ export function NotebookSidebar({
     }
   }, [notesError, activeNotebookId, mutateNotebooks, setEditingNote])
 
-  const [newNoteTitle, setNewNoteTitle] = useState("")
-  const [isCreatingNote, setIsCreatingNote] = useState(false)
   const [previewMode, setPreviewMode] = useState(false)
   const [editorEpoch, setEditorEpoch] = useState(0)
   const [imageEditMode, setImageEditMode] = useState(false)
 
   useEffect(() => {
+    setHistory(false)
     setPreviewMode(false)
     setEditorEpoch(0)
     setImageEditMode(false)
@@ -315,7 +292,6 @@ export function NotebookSidebar({
   useImmersiveViewport(!!selection && immersiveOnMobile)
 
   function openNote({ id, notebookId, draftKey }: Omit<NoteSelection, "userId">) {
-    setActiveNotebookId(notebookId)
     setEditingNote({ id, notebookId, userId, draftKey })
   }
 
@@ -402,7 +378,7 @@ export function NotebookSidebar({
         setActiveNotebookId(null)
         setEditingNote(null)
       }
-      await mutateNotebooks()
+      await Promise.all([mutateNotebooks(), mutateNotes()])
     } catch (e) {
       alert(e instanceof Error ? e.message : "Error al eliminar libreta")
     } finally {
@@ -410,31 +386,26 @@ export function NotebookSidebar({
     }
   }
 
-  async function handleCreateNote() {
-    if (!activeNotebookId || !newNoteTitle.trim()) return
+  async function createNote(title: string, content: string, destination?: number) {
     const token = localStorage.getItem("biblia_token")
-    try {
-      const res = await fetch(`/api/notebooks/${activeNotebookId}/notes`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { "Authorization": `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ title: newNoteTitle.trim(), content: "" }),
+    const post = async (url: string, payload: object) => {
+      if (token !== localStorage.getItem("biblia_token")) throw Error("La sesión cambió.")
+      const res = await fetch(url, {
+        method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
+        body: JSON.stringify(payload),
       })
-      const data = await res.json()
-      if (res.status === 401 || res.status === 403) {
-        localStorage.removeItem("biblia_token")
-        onSessionExpired()
-      }
-      if (!res.ok) throw new Error(data.error)
-      await mutateNotes()
-      openNote({ id: data.id, notebookId: activeNotebookId })
-      setNewNoteTitle("")
-      setIsCreatingNote(false)
-    } catch (e) {
-      alert(e instanceof Error ? e.message : "Error al crear nota")
+      const result = await res.json()
+      if (!res.ok || !result.id) throw Error(result.error || "No se pudo crear la nota.")
+      return result.id as number
     }
+    let id = destination ?? activeNotebookId ?? notebooks.find(n => n.name === "Notas rápidas")?.id
+    if (!id) {
+      id = await post("/api/notebooks", { name: "Notas rápidas", coverImage: "grad-gold" })
+      await mutateNotebooks()
+    }
+    const noteId = await post("/api/notebooks/" + id + "/notes", { title, content })
+    void mutateNotes()
+    openNote({ id: noteId, notebookId: id })
   }
 
   async function handleDeleteNote(noteId: number, title: string, event?: React.MouseEvent) {
@@ -452,7 +423,7 @@ export function NotebookSidebar({
         const data = await res.json()
         throw new Error(data.error)
       }
-      if (activeNotebookId) forgetDrafts(activeNotebookId, noteId)
+      forgetDrafts(activeNotebookId ?? 0, noteId)
       if (editingNote?.id === noteId) {
         writer?.discard()
         setEditingNote(null)
@@ -482,8 +453,7 @@ export function NotebookSidebar({
     }
   }
 
-  async function handleTogglePin(note: NotebookNote, event: React.MouseEvent) {
-    event.stopPropagation()
+  async function handleTogglePin(note: NotebookNote) {
     try {
       await updateNoteMeta(note, togglePinnedNoteTag(note.tags))
       await mutateNotes()
@@ -504,79 +474,28 @@ export function NotebookSidebar({
     }
   }
 
-  function handleShareNote(note: Pick<NotebookNote, "title" | "content">, event?: React.MouseEvent) {
-    event?.stopPropagation()
-    const body = noteHtmlToPlainText(note.content)
-    if (navigator.share) {
-      void navigator.share({ title: note.title, text: body }).catch(() => undefined)
-      return
+  async function handleShareNote(note: Pick<NotebookNote, "title" | "content">) {
+    const text = plainDocument(note.content)
+    try {
+      if (navigator.share) await navigator.share({ title: note.title, text })
+      else {
+        await navigator.clipboard.writeText(note.title + "\n\n" + text)
+        alert("Nota copiada al portapapeles")
+      }
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) alert("No se pudo compartir la nota.")
     }
-    void navigator.clipboard?.writeText(`${note.title}\n\n${body}`)
-    alert("Nota copiada al portapapeles")
   }
 
-  function handleExportPdf(note: Pick<NotebookNote, "title" | "content">, event?: React.MouseEvent) {
-    event?.stopPropagation()
-    const win = window.open("", "_blank", "width=820,height=900")
-    if (!win) return
-    win.document.write(`<!doctype html><html><head><title>${note.title}</title><style>body{font-family:system-ui,sans-serif;line-height:1.6;padding:32px;color:#1f2937}img{max-width:100%;height:auto;border-radius:8px}blockquote{border-left:4px solid #92700C;padding-left:16px;color:#57534e}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:8px}</style></head><body><h1>${note.title || "Sin título"}</h1>${note.content || "<p>Sin contenido</p>"}</body></html>`)
-    win.document.close()
-    win.focus()
-    win.print()
-  }
-
-  // Componente de Portada de Libro
-  function BookCover({ title, coverImage, className = "", onClick }: { title: string, coverImage?: string | null, className?: string, onClick?: () => void }) {
-    const preset = PRESET_COVERS.find(c => c.id === coverImage)
-    
-    const style = preset && 'url' in preset
-      ? { backgroundImage: `url(${preset.url})` } 
-      : coverImage && coverImage.startsWith("http") 
-        ? { backgroundImage: `url(${coverImage})` } 
-        : {}
-
-    const bgClass = preset ? preset.class : (coverImage && !coverImage.startsWith("http") ? coverImage : "bg-gradient-to-br from-primary/80 to-primary-foreground/90")
-
-    return (
-      <div 
-        onClick={onClick}
-        className={cn(
-          "relative w-32 h-44 rounded-r-xl shadow-lg overflow-hidden transition-all duration-300 hover:shadow-2xl hover:-translate-y-1 active:scale-95 group cursor-pointer flex flex-col justify-between p-3.5 text-white border-l-[6px] border-black/30",
-          bgClass,
-          className
-        )}
-        style={{
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-          ...style
-        }}
-      >
-        <div className="absolute inset-0 bg-gradient-to-r from-white/10 via-transparent to-black/15 pointer-events-none" />
-        <div className="absolute top-0 bottom-0 left-0 w-[2px] bg-white/25 pointer-events-none" />
-        
-        <div className="mt-1 text-[11px] font-extrabold leading-snug line-clamp-4 drop-shadow-md uppercase tracking-wider font-serif">
-          {title}
-        </div>
-
-        <div className="flex items-center justify-between mt-auto pt-2 border-t border-white/20">
-          <Book className="size-3.5 opacity-80" />
-          <span className="text-[8px] font-bold tracking-widest uppercase opacity-75">
-            ESTUDIO
-          </span>
-        </div>
-      </div>
-    )
-  }
-
-  const selectedNotebook = notebooks.find((n) => n.id === activeNotebookId)
   const selectedBookObj = insertBooks.find(b => b.bookId === insertBookId)
   const selectedBibleObj = insertBibles.find(b => b.bibleId === insertBibleId)
 
   const insertBlockIntoEditingNote = useCallback((htmlBlock: string) => {
     if (!htmlBlock || !writer) return
+    if (!previewMode && editorRef.current?.insertHtml(htmlBlock)) return
     writer.change({ content: insertHtmlIntoNoteContent(writer.state.draft.content, htmlBlock) })
     setEditorEpoch((epoch) => epoch + 1)
-  }, [writer])
+  }, [writer, previewMode])
   useImperativeHandle(insertBlockRef, () => insertBlockIntoEditingNote, [insertBlockIntoEditingNote])
 
   if (selection && !writer) {
@@ -596,7 +515,7 @@ export function NotebookSidebar({
   }
 
   if (editingNote && state && writer) {
-    const closeEditor = () => { if (isCurrent()) setEditingNote(null) }
+    const closeEditor = () => { if (isCurrent()) { setEditingNote(null); void mutateNotes().catch(() => {}) } }
     const save = async (close: boolean) => {
       if ((state.conflict || state.recovered) && close) {
         if (state.local) closeEditor()
@@ -618,9 +537,21 @@ export function NotebookSidebar({
           onSave={() => void save(false)}
           onTogglePreview={() => setPreviewMode((value) => !value)}
           onShare={() => handleShareNote(editingNote)}
-          onExportPdf={() => handleExportPdf(editingNote)}
+          onExportPdf={() => {
+            const win = window.open("", "_blank")
+            if (!win) return alert("Activa las ventanas emergentes para imprimir.")
+            printNote(editingNote, win)
+          }}
+          onHistory={() => setHistory(true)}
+          content={editingNote.content}
           onDelete={() => void handleDeleteNote(editingNote.id, editingNote.title)}
         />
+        {history && <HistoryDialog key={editingNote.id} userId={userId} noteId={editingNote.id}
+          onClose={() => setHistory(false)}
+          onCopy={async (title, html) => {
+            if (state.recovered || state.conflict || !await writer.save()) throw Error("Guarda o resuelve el borrador actual antes de abrir otra nota.")
+            if (isCurrent()) await createNote(("Copia de " + title).slice(0,255), html, editingNote.notebookId)
+          }} />}
         <NoteDraftNotice
           state={state}
           onDiscard={() => {
@@ -631,14 +562,16 @@ export function NotebookSidebar({
           }}
         />
         <div className="flex-1 min-h-0 relative">
-          {previewMode ? (
+          {previewMode && (
             <div className="web-note-preview h-full overflow-y-auto">
               <div className="web-note-preview-document min-h-full">
                 <NoteContent content={editingNote.content || "Sin contenido"} />
               </div>
             </div>
-          ) : (
+          )}
+          <div hidden={previewMode} className="h-full">
             <NoteRichEditor
+              ref={editorRef}
               key={editingNote.id}
               contentVersion={`${editingNote.id}-${editorEpoch}`}
               content={editingNote.content}
@@ -659,7 +592,7 @@ export function NotebookSidebar({
               onImageEditMode={setImageEditMode}
               className="h-full"
             />
-          )}
+          </div>
         </div>
 
         {/* Insert Verse Modal */}
@@ -1006,514 +939,33 @@ export function NotebookSidebar({
     )
   }
 
-  const filteredNotes = notes
-    .filter(n => {
-      const q = searchQuery.trim().toLowerCase()
-      if (!q) return true
-      return n.title.toLowerCase().includes(q) || noteHtmlToPlainText(n.content).toLowerCase().includes(q)
-    })
-    .sort((a, b) => {
-      const pinnedDelta = Number(isNotePinned(b.tags)) - Number(isNotePinned(a.tags))
-      if (pinnedDelta !== 0) return pinnedDelta
-      if (sortBy === "title") return a.title.localeCompare(b.title, "es")
-      if (sortBy === "long") return countNoteWords(b.content) - countNoteWords(a.content)
-      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-    })
-  const totalWords = notes.reduce((sum, note) => sum + countNoteWords(note.content), 0)
-  const visibleNotebooks = notebooks
-    .filter((notebook) => notebook.name.toLowerCase().includes(notebookSearch.trim().toLowerCase()))
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-
-  // 1. Bookshelf Grid Mode (if no active notebook)
-  if (activeNotebookId === null) {
-    return (
-      <div className={cn("flex h-full flex-col overflow-hidden bg-background relative", !embedded && "bg-card/10")}>
-        <div className="flex-1 overflow-y-auto p-4">
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
-            <section className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:flex-row sm:items-center">
-              <div className="min-w-0 flex-1">
-                <h2 className="text-lg font-extrabold tracking-tight text-foreground">Biblioteca de trabajo</h2>
-                <p className="mt-1 text-sm leading-5 text-muted-foreground">
-                  Libretas activas, apuntes recientes y material de estudio en un solo lugar.
-                </p>
-              </div>
-              <Button
-                onClick={() => {
-                  setModalMode("create")
-                  setConfigName("")
-                  setConfigCover("grad-purple")
-                  setCustomCoverUrl("")
-                  setShowConfigModal(true)
-                }}
-                className="h-10 gap-2 self-start rounded-xl px-4 font-bold shadow-sm sm:self-center"
-              >
-                <FolderPlus className="size-4" />
-                Nueva libreta
-              </Button>
-            </section>
-
-            {notebooksData && <DraftLinks drafts={drafts} onOpen={openNote} />}
-
-            <section className="grid grid-cols-3 gap-2">
-              <div className="rounded-xl border border-border bg-muted/40 px-3 py-2.5">
-                <div className="text-lg font-extrabold text-foreground">{notebooks.length}</div>
-                <div className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Libretas</div>
-              </div>
-              <div className="rounded-xl border border-border bg-muted/40 px-3 py-2.5">
-                <div className="text-lg font-extrabold text-foreground">{visibleNotebooks.length}</div>
-                <div className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Visibles</div>
-              </div>
-              <div className="rounded-xl border border-border bg-muted/40 px-3 py-2.5">
-                <div className="text-lg font-extrabold text-foreground">{notebookSearch ? "Filtro" : "Todo"}</div>
-                <div className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Vista</div>
-              </div>
-            </section>
-
-            <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5">
-              <Search className="size-4 shrink-0 text-muted-foreground" />
-              <Input
-                value={notebookSearch}
-                onChange={(e) => setNotebookSearch(e.target.value)}
-                name="notebook-search"
-                autoComplete="off"
-                spellCheck={false}
-                aria-label="Buscar libretas"
-                placeholder="Buscar libreta…"
-                className="h-7 border-0 bg-transparent px-0 text-sm focus-visible:ring-0"
-              />
-            </div>
-
-            {notebooksError ? (
-              <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">
-                No se pudieron cargar las libretas.
-              </div>
-            ) : null}
-
-            {notebooks.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card p-10 text-center">
-                <div className="flex size-14 items-center justify-center rounded-full border border-primary/15 bg-primary/10 text-primary">
-                  <Book className="size-7" />
-                </div>
-                <h3 className="mt-4 text-base font-extrabold text-foreground">Sin libretas</h3>
-                <p className="mt-1 max-w-sm text-sm leading-5 text-muted-foreground">
-                  Crea una libreta para organizar cualquier tipo de apunte.
-                </p>
-                <Button
-                  onClick={() => {
-                    setModalMode("create")
-                    setConfigName("")
-                    setConfigCover("grad-purple")
-                    setCustomCoverUrl("")
-                    setShowConfigModal(true)
-                  }}
-                  className="mt-4 gap-2 rounded-xl"
-                >
-                  <Plus className="size-4" />
-                  Crear libreta
-                </Button>
-              </div>
-            ) : visibleNotebooks.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
-                No hay libretas con ese nombre.
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
-                {visibleNotebooks.map((n) => (
-                  <article
-                    key={n.id}
-                    className="group relative flex min-h-[258px] flex-col rounded-2xl border border-border bg-card p-3 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md"
-                  >
-                    <div className="absolute right-2 top-2 z-10 flex gap-1 opacity-100 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setModalMode("edit")
-                          setActiveNotebookId(n.id)
-                          setConfigName(n.name)
-                          setConfigCover(n.coverImage || "grad-purple")
-                          setCustomCoverUrl(n.coverImage && n.coverImage.startsWith("http") ? n.coverImage : "")
-                          setShowConfigModal(true)
-                        }}
-                        className="flex size-8 items-center justify-center rounded-lg border border-border bg-background/90 text-muted-foreground shadow-sm hover:text-primary"
-                        title="Editar libreta"
-                        aria-label={`Editar libreta ${n.name}`}
-                      >
-                        <Edit2 className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => handleDeleteNotebook(n.id, n.name, e)}
-                        className="flex size-8 items-center justify-center rounded-lg border border-border bg-background/90 text-muted-foreground shadow-sm hover:text-destructive"
-                        title="Eliminar libreta"
-                        aria-label={`Eliminar libreta ${n.name}`}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveNotebookId(n.id)
-                        setSearchQuery("")
-                      }}
-                      aria-label={`Abrir libreta ${n.name}`}
-                      className="flex min-h-[232px] w-full flex-1 flex-col items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                    >
-                      <BookCover
-                        title={n.name}
-                        coverImage={n.coverImage}
-                        className="pointer-events-none mt-1"
-                      />
-                      <span className="min-h-9 max-w-full text-center text-[13px] font-extrabold leading-[17px] text-foreground line-clamp-2">
-                        {n.name}
-                      </span>
-                      <span className="max-w-full rounded-full border border-border bg-muted/50 px-2.5 py-1 text-[11px] font-extrabold text-muted-foreground">
-                        Libreta de estudio
-                      </span>
-                      <span className="text-center text-[11px] font-bold text-muted-foreground">
-                        Creada {new Date(n.createdAt).toLocaleDateString("es-MX")}
-                      </span>
-                    </button>
-                  </article>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Config Modal (Create or Edit Notebook) */}
-        {showConfigModal && (
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-card border border-border rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl animate-scale-in">
-              <div className="flex items-center justify-between">
-                <h3 className="font-extrabold text-base text-foreground flex items-center gap-1.5">
-                  <Sparkles className="size-4 text-primary animate-pulse" />
-                  {modalMode === "create" ? "Nueva Libreta de Estudio" : "Editar Libreta"}
-                </h3>
-                <button 
-                  onClick={() => setShowConfigModal(false)}
-                  className="text-xs text-muted-foreground hover:text-foreground font-semibold px-2 py-1 bg-muted rounded-full transition-colors"
-                >
-                  Cerrar
-                </button>
-              </div>
-
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Nombre del Cuaderno</label>
-                  <Input 
-                    value={configName}
-                    onChange={(e) => setConfigName(e.target.value)}
-                    placeholder="Ej. Apuntes de Proverbios, Teología…"
-                    className="h-10"
-                    autoFocus
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Portada Prediseñada</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {PRESET_COVERS.map(cover => (
-                      <button
-                        key={cover.id}
-                        onClick={() => {
-                          setConfigCover(cover.id)
-                          setCustomCoverUrl("")
-                        }}
-                        className={cn(
-                          "h-10 rounded-lg text-[10px] font-bold text-white transition-all overflow-hidden relative border border-transparent shadow-sm flex items-center justify-center p-1",
-                          cover.class,
-                          configCover === cover.id && !customCoverUrl ? "ring-2 ring-primary border-white" : "opacity-85 hover:opacity-100"
-                        )}
-                      >
-                        {cover.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">O URL de Imagen de Portada (Opcional)</label>
-                  <Input 
-                    value={customCoverUrl}
-                    onChange={(e) => setCustomCoverUrl(e.target.value)}
-                    placeholder="https://images.unsplash.com/…"
-                    className="h-10 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-2 flex justify-end gap-2.5">
-                <Button 
-                  variant="ghost" 
-                  onClick={() => setShowConfigModal(false)}
-                  className="h-9 px-4 text-xs font-semibold"
-                >
-                  Cancelar
-                </Button>
-                <Button 
-                  onClick={handleSaveNotebook}
-                  disabled={savingNotebook || !configName.trim()}
-                  className="h-9 px-4 text-xs font-semibold bg-primary hover:bg-primary/90 shadow-md"
-                >
-                  {savingNotebook ? <Loader2 className="size-4 animate-spin" /> : "Guardar Libreta"}
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  // 2. Notebook Interior / Note List Mode (when activeNotebookId is selected)
   return (
-    <div className={cn("flex h-full flex-col overflow-hidden bg-background", !embedded && "bg-card/10")}>
-      <header className="shrink-0 space-y-3 border-b border-border/50 bg-background p-4">
-        <div className="flex items-center justify-between">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setActiveNotebookId(null)
-              setSearchQuery("")
-            }}
-            className="h-8 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft className="size-4" />
-            <span>Volver</span>
-          </Button>
-
-          <div className="flex items-center gap-1.5">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => {
-                setModalMode("edit")
-                setConfigName(selectedNotebook?.name || "")
-                setConfigCover(selectedNotebook?.coverImage || "grad-purple")
-                if (selectedNotebook?.coverImage && selectedNotebook.coverImage.startsWith("http")) {
-                  setCustomCoverUrl(selectedNotebook.coverImage)
-                } else {
-                  setCustomCoverUrl("")
-                }
-                setShowConfigModal(true)
-              }}
-              className="size-8"
-              title="Configurar Libreta"
-            >
-              <Edit2 className="size-3.5" />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => selectedNotebook && handleDeleteNotebook(selectedNotebook.id, selectedNotebook.name)}
-              className="size-8 text-destructive hover:bg-destructive/10"
-              title="Eliminar Libreta"
-            >
-              <Trash2 className="size-3.5" />
-            </Button>
-          </div>
-        </div>
-
-        {/* Selected Notebook info and Note Creator */}
-        <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-card p-3.5 shadow-sm">
-          <BookCover 
-            title={selectedNotebook?.name || ""}
-            coverImage={selectedNotebook?.coverImage}
-            className="w-14 h-[74px] shrink-0 shadow pointer-events-none"
-          />
-          <div className="min-w-0 flex-1">
-            <h2 className="text-base font-extrabold text-foreground truncate tracking-tight">{selectedNotebook?.name}</h2>
-            <p className="mt-0.5 text-[12px] font-semibold text-muted-foreground">
-              {notes.length} {notes.length === 1 ? "nota" : "notas"} · {totalWords} palabras
-            </p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10px] font-extrabold text-muted-foreground">
-                Recientes
-              </span>
-              <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10px] font-extrabold text-muted-foreground">
-                Trabajo
-              </span>
-            </div>
-          </div>
-
-          <div className="shrink-0">
-            {isCreatingNote ? (
-              <div className="flex items-center gap-1.5 animate-scale-in">
-                <Input
-                  value={newNoteTitle}
-                  maxLength={255}
-                  onChange={(e) => setNewNoteTitle(e.target.value)}
-                  placeholder="Título…"
-                  className="h-8 text-xs w-32 md:w-40"
-                  autoFocus
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") handleCreateNote()
-                    if (e.key === "Escape") setIsCreatingNote(false)
-                  }}
-                />
-                <Button size="sm" className="h-8 px-2.5 text-xs bg-primary hover:bg-primary/95" onClick={handleCreateNote}>
-                  +
-                </Button>
-              </div>
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsCreatingNote(true)}
-                className="h-8 gap-1 text-xs border-dashed"
-              >
-                <Plus className="size-3.5" />
-                <span>Nueva Nota</span>
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {notesData && <DraftLinks drafts={drafts.filter(draft => draft.notebookId === activeNotebookId)} onOpen={openNote} />}
-
-        {/* Notebook search bar */}
-        <div className="relative mt-1">
-          <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground/60" />
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar apuntes o contenido…"
-            className="h-10 rounded-xl border-border bg-card pl-9 pr-4 text-sm"
-          />
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {[
-            ["recent", "Recientes"],
-            ["title", "A-Z"],
-            ["long", "Largas"],
-          ].map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setSortBy(key as "recent" | "title" | "long")}
-              className={cn(
-                "rounded-full border px-3 py-1 text-xs font-bold transition-colors",
-                sortBy === key
-                  ? "border-primary/30 bg-primary/10 text-primary"
-                  : "border-border bg-card/40 text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </header>
-
-      {/* Notes list */}
-      <div className="flex-1 overflow-y-auto p-4">
-        {notesLoading ? (
-          <div className="flex h-32 items-center justify-center text-xs text-muted-foreground gap-2">
-            <Loader2 className="size-4 animate-spin text-primary" />
-            <span>Cargando notas de la libreta…</span>
-          </div>
-        ) : filteredNotes.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground space-y-2">
-            <FileText className="mx-auto size-7 opacity-35 text-primary" />
-            <p className="text-xs">No hay notas que coincidan.</p>
-            <Button
-              variant="link"
-              onClick={() => setIsCreatingNote(true)}
-              className="h-auto text-xs p-0 text-primary font-bold hover:underline"
-            >
-              Crea una nueva nota
-            </Button>
-          </div>
-        ) : (
-          <ul className="space-y-3">
-            {filteredNotes.map((note) => {
-              const pinned = isNotePinned(note.tags)
-              return (
-              <li
-                key={note.id}
-                onClick={() => openNote(note)}
-                className="group flex cursor-pointer flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md"
-              >
-                <div className="flex items-start justify-between gap-3 min-w-0">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      {pinned ? <Pin className="size-3.5 shrink-0 text-primary" /> : null}
-                      <h4 className="truncate text-[15px] font-extrabold text-foreground tracking-tight">
-                        {note.title || "Sin título"}
-                      </h4>
-                    </div>
-                    <p className="mt-1 text-[11px] font-bold text-muted-foreground">
-                      {estimateNoteReadMinutes(note.content)} min · {countNoteWords(note.content)} palabras
-                    </p>
-                  </div>
-                  <button
-                    onClick={(e) => handleTogglePin(note, e)}
-                    className={cn(
-                      "size-6 shrink-0 rounded flex items-center justify-center transition-colors",
-                      pinned ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-primary/10 hover:text-primary",
-                    )}
-                    title={pinned ? "Desfijar nota" : "Fijar nota"}
-                  >
-                    {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setMoveTarget(note)
-                    }}
-                    className="size-6 shrink-0 rounded hover:bg-primary/10 text-muted-foreground hover:text-primary flex items-center justify-center transition-colors"
-                    title="Mover nota"
-                  >
-                    <FolderInput className="size-3.5" />
-                  </button>
-                  <button
-                    onClick={(e) => handleShareNote(note, e)}
-                    className="size-6 shrink-0 rounded hover:bg-primary/10 text-muted-foreground hover:text-primary flex items-center justify-center transition-colors"
-                    title="Compartir nota"
-                  >
-                    <Share2 className="size-3.5" />
-                  </button>
-                  <button
-                    onClick={(e) => handleDeleteNote(note.id, note.title, e)}
-                    className="size-6 shrink-0 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive flex items-center justify-center transition-colors"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </div>
-
-                <div className="flex gap-1.5 flex-wrap">
-                  {parseNoteTags(note.tags).map((tId) => {
-                    const tg = AVAILABLE_TAGS.find(x => x.id === tId)
-                    if (!tg) return null
-                    return <span key={tId} className={cn("text-[9px] px-2 py-0.5 rounded-full font-bold shadow-xs", tg.color)}>{tg.label}</span>
-                  })}
-                </div>
-
-	                <p className="line-clamp-2 text-sm text-muted-foreground leading-relaxed">
-                  {note.content
-                    ? stripNotePreview(note.content)
-                    : "Nota vacía"}
-                </p>
-
-                <div className="flex items-center gap-1.5 border-t border-border/60 pt-2 text-[11px] font-bold text-muted-foreground">
-                  <Calendar className="size-3" />
-                  <span>Actualizado: {new Date(note.updatedAt).toLocaleDateString()}</span>
-                  <span className="ml-auto rounded-full bg-primary/10 px-2 py-0.5 text-primary" onClick={(e) => handleExportPdf(note, e)}>
-                    PDF
-                  </span>
-                  <span className="rounded-full border border-border px-2 py-0.5 text-foreground">
-                    Abrir
-                  </span>
-                </div>
-              </li>
-            )})}
-          </ul>
-        )}
-      </div>
+    <div className={cn("flex h-full min-h-0 flex-col overflow-hidden", embedded && "bg-background")}>
+      <Library rows={notes ?? []} books={notebooks} bookId={activeNotebookId}
+        filter={filter} update={setFilter} select={setActiveNotebookId}
+        error={!!notesError || !!notebooksError} pending={notesLoading || !notebooksData}
+        drafts={<DraftLinks drafts={drafts.filter(d => !activeNotebookId || d.notebookId === activeNotebookId)} onOpen={openNote}/>}
+        retry={() => { void mutateNotes(); void mutateNotebooks() }}
+        open={openNote} pin={handleTogglePin}
+        configure={book => {
+          setModalMode(book ? "edit" : "create")
+          setConfigName(book?.name ?? "")
+          setConfigCover(book?.coverImage || "grad-purple")
+          setCustomCoverUrl(book?.coverImage?.startsWith("http") || book?.coverImage?.startsWith("/") ? book.coverImage : "")
+          setShowConfigModal(true)
+        }}
+        removeBook={book => { if (!deletingNotebook) void handleDeleteNotebook(book.id, book.name) }}
+        action={async (action, row) => {
+          if (action === "remove") return handleDeleteNote(row.id, row.title)
+          if (action === "move") return setMoveTarget(row)
+          const win = action === "pdf" ? window.open("", "_blank") : null
+          try {
+            const { note } = await fetchNotebooks(["/api/notebooks/notes/" + row.id, userId])
+            if (action === "copy") return createNote(("Copia de " + note.title).slice(0,255), note.content, note.notebookId)
+            if (action === "share") return handleShareNote(note)
+            printNote(note, win)
+          } catch (error) { win?.close(); throw error }
+        }} create={createNote}/>
 
       {moveTarget ? (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -1531,11 +983,11 @@ export function NotebookSidebar({
               </button>
             </div>
             <div className="max-h-72 overflow-y-auto space-y-2">
-              {notebooks.filter((nb) => nb.id !== activeNotebookId).length === 0 ? (
+              {notebooks.filter((nb) => nb.id !== moveTarget.notebookId).length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">No hay otra libreta disponible.</p>
               ) : (
                 notebooks
-                  .filter((nb) => nb.id !== activeNotebookId)
+                  .filter((nb) => nb.id !== moveTarget.notebookId)
                   .map((nb) => (
                     <button
                       key={nb.id}
@@ -1556,11 +1008,11 @@ export function NotebookSidebar({
       {/* Config Modal (Create or Edit Notebook) */}
       {showConfigModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-card border border-border rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl animate-scale-in">
+          <div className="bg-card border border-border rounded-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-6 space-y-4 shadow-2xl animate-scale-in">
             <div className="flex items-center justify-between">
               <h3 className="font-extrabold text-base text-foreground flex items-center gap-1.5">
                 <Sparkles className="size-4 text-primary animate-pulse" />
-                {modalMode === "create" ? "Nueva Libreta de Estudio" : "Editar Libreta"}
+                {modalMode === "create" ? "Nueva libreta" : "Editar Libreta"}
               </h3>
               <button 
                 onClick={() => setShowConfigModal(false)}
@@ -1572,7 +1024,7 @@ export function NotebookSidebar({
 
             <div className="space-y-3">
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Nombre del Cuaderno</label>
+                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Nombre de la libreta</label>
                 <Input 
                   value={configName}
                   onChange={(e) => setConfigName(e.target.value)}
@@ -1627,6 +1079,7 @@ export function NotebookSidebar({
                         formData.append("file", file)
                         const res = await fetch("/api/upload", {
                           method: "POST",
+                          headers: localStorage.getItem("biblia_token") ? { Authorization: "Bearer " + localStorage.getItem("biblia_token") } : {},
                           body: formData
                         })
                         if (!res.ok) throw new Error("Error al subir imagen")

@@ -1,5 +1,5 @@
 import { Node } from "@tiptap/core";
-import { rawElement } from "../rawElement";
+import { rawElement, referenceData } from "../rawElement";
 
 /**
  * Versiculo insertado desde el lector.
@@ -21,6 +21,7 @@ export const VerseBlock = Node.create({
   addAttributes() {
     return {
       html: { default: "" },
+      metadata: { default: null, rendered: false },
     };
   },
 
@@ -28,7 +29,7 @@ export const VerseBlock = Node.create({
     return [
       {
         tag: "blockquote.biblia-verse-quote",
-        getAttrs: (element) => ({ html: (element as HTMLElement).innerHTML }),
+        getAttrs: (element) => ({ html: element.innerHTML, metadata: referenceData(element) }),
       },
     ];
   },
@@ -36,7 +37,7 @@ export const VerseBlock = Node.create({
   renderHTML({ node }) {
     return rawElement(
       "blockquote",
-      { class: "biblia-verse-quote" },
+      { ...node.attrs.metadata, class: "biblia-verse-quote" },
       String(node.attrs.html ?? ""),
     );
   },

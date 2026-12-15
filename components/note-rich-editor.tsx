@@ -1,5 +1,6 @@
 "use client"
 
+import DOMPurify from "dompurify"
 import type { Editor } from "@tiptap/core"
 import dynamic from "next/dynamic"
 import { useTheme } from "next-themes"
@@ -33,7 +34,7 @@ export function NoteContent({ content, className }: NoteContentProps) {
 
   const html = useMemo(() => getEditorHtml(
     getNoteEditorColors(resolvedTheme),
-    normalizeNoteContentForEditor(content),
+    typeof window === "undefined" ? "" : DOMPurify.sanitize(normalizeNoteContentForEditor(content), { USE_PROFILES: { html: true }, FORBID_TAGS: ["style","form"] }),
     "Default",
     {},
     true,
@@ -63,7 +64,7 @@ export function NoteContent({ content, className }: NoteContentProps) {
       srcDoc={html}
       className={className}
       style={{ width: "100%", height, border: "none", display: "block" }}
-      sandbox="allow-scripts allow-same-origin"
+      sandbox="allow-scripts"
     />
   )
 }
@@ -71,7 +72,7 @@ export function NoteContent({ content, className }: NoteContentProps) {
 export type NoteRichEditorHandle = {
   getHtml: () => string
   focus: () => void
-  insertHtml: (html: string) => void
+  insertHtml: (html: string) => boolean
 }
 
 interface NoteRichEditorProps {
@@ -112,7 +113,7 @@ export const NoteRichEditor = React.forwardRef<NoteRichEditorHandle, NoteRichEdi
   React.useImperativeHandle(ref, () => ({
     getHtml: () => editorRef.current?.getHTML() ?? normalizeNoteContentForEditor(content),
     focus: () => editorRef.current?.commands.focus(),
-    insertHtml: (html) => { editorRef.current?.chain().focus().insertContent(html).run() },
+    insertHtml: (html) => editorRef.current?.chain().focus().insertContent(html).run() ?? false,
   }), [content])
 
   const pickFont = useCallback((font: string) => {

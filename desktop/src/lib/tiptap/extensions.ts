@@ -12,9 +12,12 @@
 import type { Extensions } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
-import { TextStyle, FontSize, FontFamily, Color } from "@tiptap/extension-text-style";
+import { TextStyle, FontSize, FontFamily, Color, BackgroundColor, LineHeight } from "@tiptap/extension-text-style";
 import TextAlign from "@tiptap/extension-text-align";
 import { Table, TableRow, TableCell, TableHeader } from "@tiptap/extension-table";
+import { TaskList, TaskItem } from "@tiptap/extension-list";
+import { SearchDecorations } from "./navigation";
+import { safeLink } from "./rawElement";
 import { Placeholder } from "@tiptap/extensions";
 
 import { VerseBlock } from "./nodes/verseBlock";
@@ -33,7 +36,23 @@ export const bibliaNodes: Extensions = [
 /** Conjunto completo que usa el editor de notas. */
 export function buildNoteExtensions(): Extensions {
   return [
-    StarterKit.configure({ underline: false }),
+    StarterKit.configure({
+      underline: false,
+      link: {
+        defaultProtocol: "https",
+        openOnClick: false,
+        isAllowedUri: (url, ctx) => ctx.defaultValidate(url) && safeLink(url),
+      },
+    }),
+    TaskList,
+    SearchDecorations,
+    TaskItem.configure({
+      nested: true,
+      HTMLAttributes: { "data-type": "taskItem" },
+      a11y: { checkboxLabel: node => node.textContent || "Tarea sin título" },
+    }),
+    BackgroundColor,
+    LineHeight,
     Underline,
     // TextStyle es el soporte de <span style>; FontSize, FontFamily y Color se
     // apoyan en el y aportan sus comandos.

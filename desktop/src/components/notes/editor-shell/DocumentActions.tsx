@@ -8,6 +8,7 @@ type Props = {
   onSave: () => void;
   onShare: () => void;
   onExportPdf: () => void;
+  onExportWord: () => void;
   onDelete: () => void;
   /** Nota nueva sin guardar: no tiene sentido borrarla ni compartirla. */
   canDelete: boolean;
@@ -30,6 +31,7 @@ export function DocumentActions({
   onSave,
   onShare,
   onExportPdf,
+  onExportWord,
   onDelete,
   canDelete,
   busy = false,
@@ -124,6 +126,11 @@ export function DocumentActions({
             Exportar PDF
           </button>
 
+          <button type="button" role="menuitem" className="note-menu-item"
+            onClick={() => { setMenuOpen(false); onExportWord(); }}>
+            <Icon name="file" size={15} />
+            Exportar Word (.docx)
+          </button>
           {canDelete ? (
             <>
               <div className="note-menu-divider" />

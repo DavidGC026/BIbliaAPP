@@ -1,3 +1,6 @@
+import { Editor, getSchema } from "@tiptap/core"
+import { DOMParser, DOMSerializer } from "@tiptap/pm/model"
+import assert from "node:assert/strict"
 import { JSDOM } from "jsdom"
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>")
@@ -11,8 +14,6 @@ globals.DocumentFragment = dom.window.DocumentFragment
 Object.defineProperty(globalThis, "navigator", { configurable: true, value: dom.window.navigator })
 
 async function main() {
-const { getSchema } = await import("@tiptap/core")
-const { DOMParser, DOMSerializer } = await import("@tiptap/pm/model")
 const { buildNoteExtensions } = await import("./extensions")
 
 const schema = getSchema(buildNoteExtensions())
@@ -63,6 +64,31 @@ const cases = [
     expect: ["div.note-image-block.is-background", 'div[style*="left: 20px"]', 'div[style*="top: 30px"]'],
   },
 ]
+
+const { countTasks, normalizeSearch, noteTemplates } = await import("../note-workspace")
+const { documentOutline, matches, replaceHits } = await import("./review")
+assert.equal(normalizeSearch("  ORACIÓN   del día "), "oracion del dia")
+for (const { title, html } of noteTemplates) {
+  const taskCount = countTasks(html)
+  assert.ok(taskCount.total > 0)
+  assert.deepEqual(countTasks(roundTrip(html)), taskCount, title)
+}
+const note = new Editor({
+  extensions: buildNoteExtensions(),
+  content: "<h2>Revisión</h2><p>🌍 <strong>Canci</strong>ón y cancio\u0301n</p><p>Can<br>ción</p>" + noteTemplates[0].html,
+})
+const original = note.getHTML()
+const outline = documentOutline(note.state.doc)
+assert.equal(outline[0].title, "Revisión")
+assert.equal(outline.filter(item => item.task).length, 3)
+const hits = matches(note.state.doc, "cancion")
+assert.equal(hits.length, 2)
+assert.equal(matches(note.state.doc, "  ").length, 0)
+replaceHits(note, hits, "poema")
+assert.ok(note.getHTML().includes("🌍 <strong>poema</strong> y poema"))
+assert.ok(note.commands.undo())
+assert.equal(note.getHTML(), original)
+note.destroy()
 
 let failures = 0
 console.log("\nIda y vuelta del editor web Tiptap\n")

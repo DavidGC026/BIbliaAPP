@@ -2,6 +2,8 @@
 
 La primera versión se publicó en junio de 2026. La descripción del editor con iframe se conserva como antecedente. El editor vigente usa [Tiptap](editor-tiptap-web.md) y el iframe sirve para la vista previa.
 
+Consulta [Notas para el día a día](notas-documentos.md) para usar la biblioteca, las plantillas y el historial. La vista previa conserva el editor montado para poder deshacer al regresar.
+
 ## Guardado y recuperación · 15 de diciembre de 2026
 
 **Guardar** y **Ctrl/Cmd + S** envían la edición actual. **Guardado** indica que el servidor ya tiene ese contenido. También hay un envío tras cuatro segundos sin escribir y al ir a Leer u otra sección. **Volver a la libreta** espera la confirmación y conserva abierta la nota si falla. Tras **Reintentar**, la lista muestra el título y el resumen confirmados sin recargar la página.
@@ -20,7 +22,7 @@ Si se interrumpe una edición, inicia sesión con la misma cuenta y abre **Notas
 
 Las lecturas de libretas, notas y detalle incluyen `userId` y se sirven con `Cache-Control: private, no-store`. El detalle incluye `revision`, un SHA-256 de título y contenido. El editor envía ambos campos y `baseRevision` al hacer `PUT /api/notebooks/notes/:id`. La ruta revisa el propietario y la versión. `lib/bible.ts` comprueba título y HTML byte a byte dentro del mismo `UPDATE` para cubrir dos guardados en el mismo segundo. Si otra sesión se adelantó, devuelve 409. Si la edición solicitada ya coincide, confirma sin duplicar la escritura.
 
-La precondición es opcional para conservar la compatibilidad de los clientes instalados. Fijar o mover sigue usando cambios parciales y el editor conserva esas propiedades. Los clientes antiguos que envían texto sin revisión siguen pudiendo reemplazarlo. El formato del HTML y el esquema de MySQL se mantienen.
+La precondición es opcional para conservar la compatibilidad de los clientes instalados. Fijar o mover sigue usando cambios parciales y el editor conserva esas propiedades. Los clientes antiguos que envían texto sin revisión siguen pudiendo reemplazarlo. El contenido sigue en HTML. La tabla adicional `bible_note_versions` guarda hasta 20 versiones de título y contenido por nota dentro de la transacción de actualización.
 
 ### Pruebas de regresión
 

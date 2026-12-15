@@ -1,6 +1,6 @@
 # 22 — Notas: rediseño visual profesional
 
-Mejora visual de la experiencia móvil de notas para que se sienta más limpia, seria y de uso diario, sin retirar funciones existentes.
+Este documento recoge el diseño de julio de 2026. La [actualización de diciembre](./43-notas-tareas-y-word.md) conserva la cuadrícula dentro de **Libretas** y abre **Recientes** como primera vista.
 
 ---
 

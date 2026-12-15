@@ -1,3 +1,5 @@
+import { normalizeSearch } from "../../../lib/note-workspace";
+import { htmlToPlain } from "@/lib/notebookCovers";
 import { accessDenied, repairCachedBible } from "@/lib/offline/verseRepair";
 import { mergeVerseFragments } from "@/lib/verseFragments";
 import * as api from "@/lib/api";
@@ -329,7 +331,11 @@ export async function repoGetNotebookNote(
   if (useRemote() && noteId > 0) {
     try {
       const res = await api.getNotebookNote(noteId);
-      if (isSqliteAvailable()) await upsertNoteFromServer(res.note);
+      if (isSqliteAvailable()) {
+        await upsertNoteFromServer(res.note);
+        const local = await getLocalNote(noteId);
+        if (local) return { note: local };
+      }
       return res;
     } catch {
       // cae a SQLite
@@ -425,7 +431,7 @@ export async function repoCreateNotebookNote(
     try {
       const res = await api.createNotebookNote(notebookId, finalTitle, content);
       const ts = nowIso();
-      await upsertNoteFromServer({
+      await tryCache(() => upsertNoteFromServer({
         id: res.id,
         notebookId,
         title: res.title,
@@ -433,7 +439,7 @@ export async function repoCreateNotebookNote(
         tags: "[]",
         createdAt: ts,
         updatedAt: ts,
-      });
+      }));
       return { id: res.id, title: res.title, content: res.content };
     } catch {
       // cae a cola offline
@@ -666,49 +672,48 @@ export async function repoGetChapterNotes(bookId: number, chapter: number) {
 
 export type RecentNotebookNote = NotebookNote & { notebookName: string };
 
+// repoListNotebooks ya sincroniza todas las libretas. Volver a sincronizar
+// por cada una multiplicaría las lecturas al abrir o buscar en el escritorio.
 export async function repoListRecentNotebookNotes(
   limit = 3,
-): Promise<{ notes: RecentNotebookNote[] }> {
-  const { notebooks } = await repoListNotebooks();
+  knownNotebooks?: Notebook[],
+): Promise<{ notes: RecentNotebookNote[]; missing: string[] }> {
+  const notebooks = knownNotebooks ?? (await repoListNotebooks()).notebooks;
+  const missing: string[] = [];
   const batches = await Promise.all(
     notebooks.map(async (notebook) => {
-      const { notes } = await repoListNotebookNotes(notebook.id).catch(() => ({
-        notes: [] as NotebookNote[],
-      }));
-      return notes.map((note) => ({ ...note, notebookName: notebook.name }));
+      try {
+        const notes = isSqliteAvailable()
+          ? await listLocalNotes(notebook.id).catch(async () => {
+              if (!useRemote()) throw new Error("Sin conexión");
+              return (await api.listNotebookNotes(notebook.id)).notes;
+            })
+          : (await repoListNotebookNotes(notebook.id)).notes;
+        return notes.map((note) => ({
+          ...note, notebookId: notebook.id, notebookName: notebook.name,
+        }));
+      } catch {
+        missing.push(notebook.name);
+        return [];
+      }
     }),
   );
   return {
-    notes: batches
-      .flat()
-      .sort(
-        (a, b) =>
-          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-      )
-      .slice(0, limit),
+    notes: batches.flat().sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).slice(0, limit),
+    missing,
   };
-}
-
-function stripHtml(value: string) {
-  const node = document.createElement("div");
-  node.innerHTML = value;
-  return node.textContent ?? "";
 }
 
 export async function repoSearchNotes(
   query: string,
   limit = 20,
 ): Promise<{ notes: RecentNotebookNote[] }> {
-  const q = query.trim().toLowerCase();
+  const q = normalizeSearch(query.trim());
   const { notes } = await repoListRecentNotebookNotes(Number.MAX_SAFE_INTEGER);
   return {
-    notes: notes
-      .filter(
-        (note) =>
-          note.title.toLowerCase().includes(q) ||
-          stripHtml(note.content).toLowerCase().includes(q),
-      )
-      .slice(0, limit),
+    notes: notes.filter((note) =>
+      normalizeSearch([note.title, note.notebookName, note.tags, htmlToPlain(note.content)].join(" ")).includes(q),
+    ).slice(0, limit),
   };
 }
 

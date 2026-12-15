@@ -20,8 +20,8 @@ npm run pack:win
 Artefactos en:
 
 ```text
-src-tauri\target\release\bundle\msi\BibliaAPP_0.4.4_x64_en-US.msi
-src-tauri\target\release\bundle\nsis\BibliaAPP_0.4.4_x64-setup.exe
+src-tauri\target\release\bundle\msi\BibliaAPP_0.5.0_x64_en-US.msi
+src-tauri\target\release\bundle\nsis\BibliaAPP_0.5.0_x64-setup.exe
 ```
 
 ---
@@ -65,7 +65,7 @@ Configurado en `tauri.conf.json` → endpoint `latest.json`. Plataforma Windows:
 ```json
 "windows-x86_64": {
   "signature": "…",
-      "url": "https://…/BibliaAPP_0.4.4_x64-setup.nsis.zip"
+      "url": "https://…/BibliaAPP_0.5.0_x64-setup.nsis.zip"
 }
 ```
 

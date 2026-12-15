@@ -1,6 +1,6 @@
 # 33 — El editor de notas pasa a Tiptap con cinta estilo Word
 
-Cambio de motor del editor del móvil y rediseño de su pantalla. Julio 2026.
+Cambio de motor del editor en julio de 2026. La [guía de diciembre](./43-notas-tareas-y-word.md) cubre revisión, plantillas, tareas e intercambio de Word.
 
 Traslada al móvil el trabajo que el cliente de escritorio documenta en
 `desktop/docs/15` (esquema Tiptap), `16` (cinta contextual) y `17` (pantalla
@@ -35,7 +35,7 @@ sincronización y las notas ya escritas no se tocan, y lo que guarda el móvil l
 sigue reconstruyendo la web con su código de siempre. Eso se comprueba en cada
 ejecución del banco de pruebas, no se supone.
 
-El protocolo de mensajes entre React Native y el WebView tampoco cambia
+El protocolo de mensajes entre React Native y el WebView incluye identificadores de lectura y conserva sus acciones principales
 (`getHtml`, `insertVerse`, `onChange`…), así que la pantalla de la nota no sabe
 qué motor tiene debajo.
 
@@ -82,8 +82,9 @@ vez de taparla.
 
 | Pestaña | Cuándo | Contiene |
 |---|---|---|
-| **Inicio** | Siempre | Deshacer/rehacer, H1/H2/Normal, tipografía y tamaño, negrita/cursiva/subrayado/tachado, listas, cita, alineación, color |
-| **Insertar** | Siempre | Versículo, Diccionario, **Modo fondos**, Tabla, Imagen |
+| **Inicio** | Siempre | Deshacer y rehacer, tareas, resaltador, H1 a H3, formato de texto, interlineado, listas, cita, alineación y color |
+| **Insertar** | Siempre | Versículo, Diccionario, Word, enlace, fecha, separador, fondos, tabla e imagen |
+| **Revisar** | Siempre | Buscar y reemplazar, índice y concentración |
 | **Formato de versículo** | Versículo seleccionado | Orden, Portapapeles, Bloque |
 | **Formato de definición** | Definición Strong seleccionada | Orden, Portapapeles, Bloque |
 | **Diseño de tabla** | Cursor dentro de una tabla | Filas, Columnas, Celdas (combinar, dividir, encabezado), Orden, Eliminar |
@@ -215,8 +216,8 @@ todo lo demás. La cabecera nativa se apaga (`headerShown: false`), que es lo qu
 libera el espacio.
 
 Guardar refleja cuatro estados: Guardar, Guardando…, Guardado y Reintentar; se
-vuelve primario cuando hay cambios sin guardar. Compartir, Exportar PDF y
-Eliminar viven en el menú, y Eliminar sigue pidiendo confirmación.
+vuelve primario cuando hay cambios sin guardar. Compartir, exportar a Word o PDF y
+eliminar viven en el menú. Eliminar pide confirmación.
 
 ## El bundle
 
@@ -227,7 +228,7 @@ dentro del HTML. Por eso el editor se compila aparte:
 node scripts/build_editor_bundle.mjs     # tras tocar cualquier cosa de lib/tiptap
 ```
 
-Deja el resultado en `lib/tiptap/bundle.generated.ts` (443 kB sin comprimir),
+Deja el resultado en `lib/tiptap/bundle.generated.ts`,
 que **se versiona a propósito**: así una instalación limpia o una compilación en
 EAS no dependen de que alguien recuerde ejecutar el script. El generador escapa
 `</script` para que el código no cierre la etiqueta antes de tiempo.

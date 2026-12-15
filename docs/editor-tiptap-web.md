@@ -10,8 +10,7 @@ se descarga al entrar a editar una nota.
 
 ## Contrato compatible
 
-`NotebookNote.content` continúa guardando **HTML**. No hay migración de base de
-datos. La API admite una revisión opcional para evitar conflictos. El esquema reconoce y conserva:
+`NotebookNote.content` continúa guardando **HTML**. El historial se guarda por separado. El [editor actualizado](notas-documentos.md) admite tareas, fondo del texto, interlineado y búsqueda en tramos con distinto formato. La API admite una revisión opcional para evitar conflictos. El esquema reconoce y conserva:
 
 - `blockquote.biblia-verse-quote` como `verseBlock` atómico;
 - `aside.biblia-dict-entry` como `dictionaryBlock` atómico;

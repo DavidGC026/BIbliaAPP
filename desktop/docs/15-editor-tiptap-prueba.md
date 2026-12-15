@@ -1,5 +1,7 @@
 # 15 — Editor de notas: prueba de concepto con Tiptap
 
+> Documento histórico. La interfaz vigente usa Tiptap por defecto. Consulta [Mis notas y edición de documentos](./21-notas-documentos.md).
+
 Prueba de viabilidad para sustituir el motor del editor de notas
 (`contentEditable` + `document.execCommand`) por un modelo de documento real
 basado en ProseMirror, a través de Tiptap. Julio 2026.

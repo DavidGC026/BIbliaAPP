@@ -28,7 +28,14 @@ export type RibbonTab = {
 export type RibbonContext = {
   editor: Editor;
   /** Abre el selector de archivos de imagen del editor anfitrion. */
-  onPickImage: () => void;
+  onPickImage: (background?: boolean) => void;
+  onVerse: () => void;
+  onDictionary: () => void;
+  onLink: () => void;
+  onBackground: () => void;
+  background: boolean;
+  fontId: string;
+  onFont: (id: string) => void;
   /** Abre el dialogo de insertar tabla del editor anfitrion. */
   onPickTable: () => void;
 };

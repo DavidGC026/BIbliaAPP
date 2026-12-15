@@ -1,5 +1,7 @@
 # 13 — Editor de notas: formato, imágenes y autoguardado
 
+> Documento histórico. La interfaz vigente usa Tiptap por defecto. Consulta [Mis notas y edición de documentos](./21-notas-documentos.md).
+
 Estado en desktop **v0.3.3**. Esta implementación replica el comportamiento del editor móvil y conserva un HTML compatible entre ambos clientes.
 
 > **Aviso sobre la interfaz.** Desde el rediseño de julio de 2026, los controles

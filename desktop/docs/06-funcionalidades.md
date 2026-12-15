@@ -135,17 +135,12 @@ Pestañas: **Libretas** | **Diario** | **Libros** | **Planes**
 
 ### Libretas
 
-- Crear / editar / eliminar libretas con gradientes, Unsplash, URL o archivo propio
-- Notas por libreta (título + contenido; compatible con HTML de la web)
-- Botón **📚 Diccionario** en el editor para insertar entradas Strong
-- Autoguardado a 4 s con cola, reintento y guardado al abandonar la vista
-- Conteo de palabras, tipografía por nota, colores favoritos y **Auto** adaptable al tema
-- Imágenes subidas o locales en modo normal/fondo, con tamaño, alineación, orden y arrastre libre
-- Compartir y exportar mediante el diálogo PDF del sistema
-- **Offline:** SQLite + `syncAll()` al reconectar (como móvil)
-- Capa: `repo.repoListNotebooks`, `repoCreateNotebook`, etc.
+- Panel con creación rápida, cinco plantillas, búsqueda en todas las libretas y filtro de pendientes.
+- Editor Tiptap con cinta, referencias bíblicas, imágenes, tablas, tareas, índice, modo concentración y reemplazo con deshacer.
+- Autoguardado a 1.5 segundos, borradores recuperables por cuenta, SQLite sin conexión y sincronización al reconectar.
+- Importación en otra nota, exportación DOCX, impresión PDF y uso compartido.
 
-Comportamiento y formato interoperable: [13-editor-notas.md](./13-editor-notas.md).
+Consulta [Mis notas y edición de documentos](./21-notas-documentos.md).
 
 ### Diario espiritual
 

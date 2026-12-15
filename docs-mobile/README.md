@@ -56,6 +56,7 @@ Documentación del cliente móvil de **BibliaAPP** (React Native + Expo). La app
 | [40-firma-de-release.md](./40-firma-de-release.md) | Los APK dejan de firmarse con la keystore de debug: llave propia fuera del repo, plugin de Expo que la cablea tras cada prebuild y guardián que lo comprueba |
 | [41-audio-oracion-amigos-qr-discipulado.md](./41-audio-oracion-amigos-qr-discipulado.md) | Audio TTS en el lector, oración personal, amigos/seguir, QR de grupos y discipulado |
 | [42-seguridad-dependencias.md](./42-seguridad-dependencias.md) | Auditoría npm, versiones corregidas y parches reproducibles de compatibilidad/prototipos |
+| [43-notas-tareas-y-word.md](./43-notas-tareas-y-word.md) | Notas rápidas, búsqueda en todas las libretas, plantillas, tareas, revisión y documentos de Word |
 
 ---
 

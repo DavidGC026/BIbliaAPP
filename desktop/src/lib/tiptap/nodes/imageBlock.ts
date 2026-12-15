@@ -21,6 +21,7 @@ export const ImageBlock = Node.create({
       alt: { default: "Imagen de la nota" },
       width: { default: "60%" },
       align: { default: "center" },
+      float: { default: null },
       background: { default: false },
       left: { default: null },
       top: { default: null },
@@ -40,17 +41,26 @@ export const ImageBlock = Node.create({
             alt: img.getAttribute("alt") ?? "Imagen de la nota",
             width: el.style.width || "60%",
             align: el.style.textAlign || "center",
+            float: el.style.float || null,
             background: el.classList.contains("is-background"),
             left: el.style.left || null,
             top: el.style.top || null,
           };
         },
       },
+      {
+        tag: "img[src]",
+        getAttrs: (img) => ({
+          src: img.getAttribute("src") ?? "",
+          alt: img.getAttribute("alt") ?? "Imagen de la nota",
+          width: img.style.width || "60%",
+        }),
+      },
     ];
   },
 
   renderHTML({ node }) {
-    const { src, alt, width, align, background, left, top } = node.attrs;
+    const { src, alt, width, align, background, left, top, float } = node.attrs;
     const styles = [
       `text-align: ${align}`,
       `width: ${width}`,
@@ -61,6 +71,8 @@ export const ImageBlock = Node.create({
       styles.push("position: absolute", "z-index: -1");
       if (left) styles.push(`left: ${left}`);
       if (top) styles.push(`top: ${top}`);
+    } else if (float === "left" || float === "right") {
+      styles.push(`float: ${float}`, "margin: 12px");
     } else {
       styles.push("margin: 12px auto");
     }

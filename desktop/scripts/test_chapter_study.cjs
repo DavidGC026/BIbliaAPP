@@ -85,6 +85,7 @@ print(json.dumps(result))
           export * from './src/lib/offline/chapterStudyStore'; export * from './src/lib/network';
           export * from './src/lib/commentaryText'; export * from './src/lib/studyPresentation';
           export * from './src/lib/offline/chapterStudyDownload';
+          export * as notesStore from './src/lib/offline/notesStore';
           export * as offlineRepo from './src/lib/repo'; export * as db from './src/lib/offline/db';
           export * as bibles from './src/lib/offline/bibleStore';`,
         resolveDir: path.resolve(__dirname, '..'), loader: 'ts',

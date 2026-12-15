@@ -5,6 +5,9 @@ import { useSWRConfig } from "swr"
 import { fetcher } from "@/lib/fetcher"
 import { draftsChanged, type NoteSelection } from "@/lib/note-drafts"
 import { NotebookWriter, pendingDrafts, pendingWriter, type NoteDetail } from "@/lib/notebook-writer"
+import type { Row } from "./library"
+import { countTasks } from "@/lib/note-workspace"
+import { noteHtmlToPlainText } from "@/lib/notebook-covers"
 import type { NotebookNote } from "@/lib/types"
 
 export const notesKey = (userId: number, notebookId: number) => [`/api/notebooks/${notebookId}/notes`, userId] as const
@@ -51,6 +54,11 @@ export function useNotebookEditor(selection: NoteSelection | null) {
   const [loadError, setLoadError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const onSaved = useCallback((note: NotebookNote, userId: number) => {
+    void mutate<Row[]>(["/api/notebooks/library", userId], rows => {
+      if (!rows) return rows
+      const saved = { ...rows.find(row => row.id === note.id), ...note, content: noteHtmlToPlainText(note.content), tasks: countTasks(note.content) }
+      return [saved, ...rows.filter(row => row.id !== note.id)]
+    }, { revalidate: !current.current }).catch(() => {})
     const key = notesKey(userId, note.notebookId)
     // Aplicar de inmediato la respuesta a la lista correcta, aunque el panel
     // ya se haya cerrado. La revalidación recupera etiquetas y fechas reales.

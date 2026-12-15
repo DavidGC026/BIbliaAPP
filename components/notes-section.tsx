@@ -8,7 +8,7 @@ import { Devotionals } from "@/components/devotionals"
 import { PersonalLibrary } from "@/components/personal-library"
 import { PrayerRequests } from "@/components/prayer-requests"
 import { ReadingPlans } from "@/components/reading-plans"
-import { FileText } from "lucide-react"
+
 
 type NotesSectionTab = "libretas" | "diario" | "libros" | "planes" | "oracion"
 
@@ -51,20 +51,6 @@ export function NotesSection({
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-background">
-      <div hidden={!!editingNote} className="shrink-0 px-4 pt-3">
-        <div className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3.5 shadow-sm">
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
-            <FileText className="size-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-[22px] font-extrabold tracking-tight text-foreground">Notas</h1>
-            <p className="text-sm leading-5 text-muted-foreground">
-              Apuntes, diario, biblioteca y planes de lectura.
-            </p>
-          </div>
-        </div>
-      </div>
-
       {!editingNote && <SegmentTabs tabs={tabs} active={activeSection} onChange={setSection} ariaLabel="Herramientas de notas" />}
 
       <div className="flex-1 min-h-0 overflow-hidden">

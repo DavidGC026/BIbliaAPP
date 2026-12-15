@@ -1,5 +1,7 @@
 # 18 — Bloques sin controles incrustados y pestañas contextuales
 
+> Documento histórico. La interfaz vigente usa Tiptap por defecto. Consulta [Mis notas y edición de documentos](./21-notas-documentos.md).
+
 Corrección del comportamiento de las herramientas de los elementos insertados.
 Julio 2026. Continúa
 [`17-editor-pantalla-completa.md`](./17-editor-pantalla-completa.md).

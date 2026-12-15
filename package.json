@@ -17,7 +17,8 @@
     "start": "next start",
     "lint": "eslint app components lib proxy.ts instrumentation.ts next.config.mjs eslint.config.mjs",
     "check:audio": "node --import tsx --test scripts/test_audio_player.cjs lib/kokoro.test.ts",
-    "check:notes": "node --test scripts/test_notebook_route.cjs scripts/test_notebook_editor.cjs",
+    "check:notes": "node --test scripts/test_notebook_route.cjs scripts/test_notebook_editor.cjs && npm run check:docx",
+    "check:docx": "node --import tsx --test lib/note-files/docx.test.ts",
     "check:database": "node --import tsx --test lib/once-async.test.ts lib/mobile-release.test.ts",
     "check:reader-search": "tsx scripts/check-reader-search.tsx",
     "check:verses": "node scripts/test_verse_integrity.cjs"
@@ -25,6 +26,7 @@
   "dependencies": {
     "@base-ui/react": "^1.5.0",
     "@tiptap/core": "^3.31.3",
+    "@tiptap/extension-list": "^3.31.3",
     "@tiptap/extension-table": "^3.31.3",
     "@tiptap/extension-text-align": "^3.31.3",
     "@tiptap/extension-text-style": "^3.31.3",
@@ -37,6 +39,8 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
+    "dompurify": "^3.5.1",
+    "fflate": "^0.8.4",
     "html-to-image": "^1.11.13",
     "lucide-react": "^1.16.0",
     "mysql2": "^3.22.4",

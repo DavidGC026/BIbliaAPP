@@ -1,4 +1,5 @@
 "use client"
+import { ReviewTools } from "./review-tools"
 
 import type { Editor } from "@tiptap/core"
 import { EditorContent, useEditor } from "@tiptap/react"
@@ -43,7 +44,10 @@ export function TiptapNoteEditor({
 }: Props) {
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
-  const initialContent = useRef(normalizeNoteContentForEditor(content))
+  const [initialContent] = useState(() => normalizeNoteContentForEditor(content))
+  const loadedVersion = useRef(contentVersion)
+  const [focus, setFocus] = useState(false)
+  const [active, setActive] = useState<"search"|"link"|"outline"|null>(null)
   const [backgroundMode, setBackgroundMode] = useState(false)
   const [revision, bumpRevision] = useReducer((value: number) => value + 1, 0)
   const extensions = useMemo(() => buildNoteExtensions(), [])
@@ -51,9 +55,12 @@ export function TiptapNoteEditor({
   const editor = useEditor({
     immediatelyRender: false,
     extensions,
-    content: initialContent.current,
+    content: initialContent,
+    autofocus: initialContent ? false : "start",
     editorProps: {
       attributes: {
+        spellcheck: "true",
+        lang: "es",
         class: "note-tiptap-prosemirror",
         "aria-label": "Contenido de la nota",
       },
@@ -63,6 +70,8 @@ export function TiptapNoteEditor({
 
   useEffect(() => {
     if (!editor) return
+    if (loadedVersion.current === contentVersion) return
+    loadedVersion.current = contentVersion
     editor.commands.setContent(normalizeNoteContentForEditor(content), { emitUpdate: false })
   // contentVersion es la señal explícita del anfitrión; content cambia también al teclear.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,8 +125,9 @@ export function TiptapNoteEditor({
   }
 
   return (
-    <div className={`note-tiptap-shell ${backgroundMode ? "is-background-mode" : ""} ${className ?? ""}`}>
-      <NoteEditorRibbon context={context} revision={revision} />
+    <div className={`note-tiptap-shell ${focus ? "nw-focused" : ""} ${backgroundMode ? "is-background-mode" : ""} ${className ?? ""}`}>
+      <ReviewTools editor={editor} active={active} setActive={setActive} focus={focus} toggleFocus={() => setFocus(value => !value)} />
+      {!focus && <NoteEditorRibbon context={context} revision={revision} />}
       <div className="note-tiptap-document">
         <EditorContent editor={editor} />
       </div>

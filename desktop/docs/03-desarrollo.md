@@ -126,9 +126,9 @@ Tras `npm run build:arch`:
 ```text
 src-tauri/target/release/bibliaapp-desktop          # binario
 src-tauri/target/release/bundle/appimage/
-  BibliaAPP_0.4.4_amd64.AppImage
+  BibliaAPP_0.5.0_amd64.AppImage
 packaging/arch/
-  bibliaapp-desktop-0.4.4-1-x86_64.pkg.tar.zst      # npm run pack:arch
+  bibliaapp-desktop-0.5.0-1-x86_64.pkg.tar.zst      # npm run pack:arch
 ```
 
 ---

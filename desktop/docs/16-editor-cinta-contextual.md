@@ -1,5 +1,7 @@
 # 16 — Editor de notas: cinta contextual sobre Tiptap
 
+> Documento histórico. La interfaz vigente usa Tiptap por defecto. Consulta [Mis notas y edición de documentos](./21-notas-documentos.md).
+
 Segundo paso de la migración del editor de notas. Añade el editor Tiptap montado
 dentro de la app, con una cinta de opciones que cambia según dónde esté el
 cursor, al estilo de Word. Julio 2026.

@@ -71,6 +71,11 @@ export function getEditorHtml(
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Lora:wght@400;600;700&family=Merriweather:wght@400;700&family=Montserrat:wght@400;600;800&family=Oswald:wght@400;600&family=Outfit:wght@400;600;800&family=Playfair+Display:wght@400;700&family=Poppins:wght@400;600;800&family=Roboto:wght@400;700&display=swap">
   <style>
+    #editor ul[data-type="taskList"] {list-style:none;padding-left:.3em}
+    #editor li[data-type="taskItem"] {display:flex;gap:.5em;align-items:baseline}
+    #editor li[data-type="taskItem"] > div {flex:1}
+    #editor li[data-type="taskItem"] > div > p {margin:0}
+    #editor li[data-type="taskItem"][data-checked="true"] > div > p {text-decoration:line-through;opacity:.72}
     ${fontsCss}
 
     * { box-sizing: border-box; margin: 0; padding: 0; }

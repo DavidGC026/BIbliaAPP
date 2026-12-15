@@ -1,3 +1,4 @@
+import { BlockActions } from "../BlockActions";
 import { RibbonButton, RibbonDivider } from "../RibbonButton";
 import type { RibbonTab } from "../ribbonTypes";
 
@@ -42,7 +43,7 @@ export const imageTab: RibbonTab = {
             key={align}
             title={`Alinear a la ${align === "left" ? "izquierda" : align === "center" ? "centro" : "derecha"}`}
             active={attrs.align === align}
-            onClick={() => update({ align })}
+            onClick={() => update({ align, float: align === "center" ? null : align })}
           >
             {align === "left" ? "⇤" : align === "center" ? "≡" : "⇥"}
           </RibbonButton>
@@ -66,6 +67,7 @@ export const imageTab: RibbonTab = {
         >
           Borrar
         </RibbonButton>
+        <BlockActions editor={editor} />
       </>
     );
   },

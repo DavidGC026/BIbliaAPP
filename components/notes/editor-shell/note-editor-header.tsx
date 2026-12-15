@@ -6,6 +6,7 @@ import {
   Download,
   Edit2,
   Eye,
+  History, FileText, FileDown,
   Image as ImageIcon,
   Loader2,
   MoreHorizontal,
@@ -15,11 +16,14 @@ import {
   Trash2,
 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
+import { downloadNote } from "../note-transfer"
 import { cn } from "@/lib/utils"
 
 export type NoteEditorSaveState = "saved" | "pending" | "saving" | "error" | "conflict"
 
 type Props = {
+  content: string
+  onHistory: () => void
   title: string
   onTitleChange: (title: string) => void
   saveState: NoteEditorSaveState
@@ -53,7 +57,7 @@ const SAVE_LABEL: Record<NoteEditorSaveState, string> = {
 
 /** Cabecera compacta inspirada en desktop; no conoce API ni persistencia. */
 export function NoteEditorHeader({
-  title,
+  title, content, onHistory,
   onTitleChange,
   saveState,
   savedAt,
@@ -67,6 +71,14 @@ export function NoteEditorHeader({
   onExportPdf,
   onDelete,
 }: Props) {
+  const [busy, setBusy] = useState(false)
+  async function download(format: "docx" | "txt") {
+    setMenuOpen(false)
+    setBusy(true)
+    try { await downloadNote({ title, content },format) }
+    catch (e) { alert(e instanceof Error ? e.message : "No se pudo exportar el archivo.") }
+    finally { setBusy(false) }
+  }
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -98,6 +110,7 @@ export function NoteEditorHeader({
       <input
         value={title}
         onChange={(event) => onTitleChange(event.target.value)}
+        onFocus={e => { if (title === "Sin título") e.currentTarget.select() }}
         placeholder="Título de la nota"
         aria-label="Título de la nota"
         maxLength={255}
@@ -136,7 +149,7 @@ export function NoteEditorHeader({
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((value) => !value)}
         >
-          <MoreHorizontal aria-hidden="true" />
+          {busy ? <Loader2 className="animate-spin" /> : <MoreHorizontal aria-hidden="true" />}
         </button>
         {menuOpen ? (
           <div className="web-note-actions-menu" role="menu">
@@ -146,6 +159,15 @@ export function NoteEditorHeader({
             </button>
             <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onShare() }}>
               <Share2 /> Compartir
+            </button>
+            <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onHistory() }}>
+              <History/> Historial de versiones
+            </button>
+            <button type="button" role="menuitem" disabled={busy} onClick={() => void download("docx")}>
+              <FileDown /> Exportar a Word
+            </button>
+            <button type="button" role="menuitem" disabled={busy} onClick={() => void download("txt")}>
+              <FileText /> Descargar texto
             </button>
             <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onExportPdf() }}>
               <Download /> Exportar PDF
