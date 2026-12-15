@@ -127,7 +127,7 @@ MariaDB corre en el contenedor `biblia-mariadb` (directorio aparte en el servido
 - **Anuncios oficiales** (admin / pastores)
 - **Calendario de eventos** con RSVP
 - **Discipulado** uno a uno
-- **Juegos bíblicos**: completa y ordena versículos, memoria y Wordle, con retos diarios y repaso (web y móvil)
+- **Juegos bíblicos**: completa y ordena versículos, memoria, Wordle, ¿Quién soy? y Verdadero o falso, con retos diarios y repaso (web, Android y escritorio)
 
 Detalle en `docs/funcionalidades-iglesias.md`.
 
@@ -137,7 +137,7 @@ La web abre los juegos en `/?section=games`, desde el menú **Juegos**. En móvi
 están en **Inicio → Acciones rápidas** (personalizables) y **Perfil → Juegos bíblicos**,
 también para visitantes.
 
-- **Completa el versículo**: cinco pasajes por partida, con cuatro opciones o
+- **Completa el versículo**: cinco pasajes por partida, con cuatro o seis opciones o
   respuesta escrita. La API `/api/games/verses?bible=ID` consulta las referencias
   publicadas (30 iniciales) y conserva el texto de la traducción elegida.
 - **Memoria bíblica**: 4, 6 u 8 pares, con referencias para repasar cada historia.
@@ -148,22 +148,27 @@ también para visitantes.
   antes de repetir una palabra.
 - **Ordena el versículo**: reconstruye tres pasajes tocando sus palabras;
   puedes retirar fichas o consultar la respuesta para repasarla después.
+- **¿Quién soy?**: identifica al personaje de una historia entre cuatro o seis
+  respuestas; cada corrección incluye su referencia bíblica.
+- **Verdadero o falso**: cinco afirmaciones sobre personajes e historias,
+  con explicación al responder.
 
-El **reto diario** comparte su contenido entre web y móvil y cambia a medianoche
+El **reto diario** comparte su contenido entre las tres versiones y cambia a medianoche
 de Ciudad de México. Cada juego puntúa una vez por fecha y cuenta.
 **Repasar mis errores** conserva las palabras y referencias falladas y programa
 su práctica en 1, 3 y 7 días. Los administradores pueden agregar y corregir
 palabras, parejas y pasajes desde **Administrar contenido**, con vista previa.
 
-Los puntos, repasos, ciclos y partidas se sincronizan por cuenta entre web y móvil,
+Los puntos, repasos, ciclos y partidas se sincronizan por cuenta entre las tres versiones,
 con una copia local y cambios pendientes para reconectar. Los visitantes conservan
 un historial local. La actualización importa los resultados anteriores.
 
 **Continuar** recupera hasta doce partidas guardadas durante siete días.
 **Personalizar práctica** permite elegir filtros y dificultad automática o manual
-para versículos. **Mi semana** muestra actividad, aciertos y temas para reforzar
+para versículos y cuatro o seis opciones para completar y ¿Quién soy?. El reto
+diario mantiene cuatro opciones. **Mi semana** muestra actividad, aciertos y temas para reforzar
 de los últimos siete días; el detalle comienza con la versión 4.4.0.
-Memoria y Wordle usan el catálogo publicado y guardan una copia local; incluyen
+Memoria, Wordle y los dos cuestionarios usan el catálogo publicado y guardan una copia local; incluyen
 contenido inicial para jugar sin conexión. Completar y ordenar versículos
 requieren conexión. No se guardan traducciones completas en el historial de juegos.
 

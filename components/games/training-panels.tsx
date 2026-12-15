@@ -5,11 +5,13 @@ import { GAME_CATALOG } from "@/lib/games/content"
 import { WORD_CATEGORIES } from "@/lib/games/catalog"
 import { LEVEL_LABELS, type LevelChoice } from "@/lib/games/training"
 import type { GamesSession } from "@/lib/games/session"
+import { parseChoiceCount } from "@/lib/games/quiz"
 
 export function FreeOptions({ session }: { session: GamesSession }) {
   return <details aria-label="Opciones de partidas libres" className="rounded-2xl border border-border bg-card p-5 sm:p-6">
-    <summary className="min-h-11 cursor-pointer rounded-lg font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">Personalizar práctica<span className="mt-2 block text-sm font-normal text-muted-foreground">Wordle: {session.availableWords} palabras · Dificultad {LEVEL_LABELS[session.levelChoice].toLowerCase()}</span></summary>
+    <summary className="min-h-11 cursor-pointer rounded-lg font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">Personalizar práctica<span className="mt-2 block text-sm font-normal text-muted-foreground">{session.choiceCount} opciones · Wordle: {session.availableWords} palabras · Dificultad {LEVEL_LABELS[session.levelChoice].toLowerCase()}</span></summary>
     <div className="mt-5 space-y-5">
+    <div className="space-y-2"><label htmlFor="answer-choices" className="block font-semibold">Opciones de respuesta</label><select id="answer-choices" className="min-h-12 w-full rounded-lg border border-input bg-background px-3" value={session.choiceCount} onChange={event => session.changeChoiceCount(parseChoiceCount(Number(event.target.value)))}><option value="4">4 opciones</option><option value="6">6 opciones</option></select><p className="text-sm text-muted-foreground">Para completar versículos y ¿Quién soy? El reto diario siempre usa 4 opciones.</p></div>
     <fieldset className="space-y-3"><legend className="font-semibold">Palabras de Wordle</legend>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2"><label htmlFor="word-length" className="block text-sm">Longitud</label><select id="word-length" className="min-h-12 w-full rounded-lg border border-input bg-background px-3" value={session.filters.length ?? "all"} onChange={event => session.changeFilters({ ...session.filters, length: Number(event.target.value) || null })}><option value="all">Todas las longitudes</option>{[4, 5, 6, 7].map(length => <option key={length} value={length}>{length} letras</option>)}</select></div>

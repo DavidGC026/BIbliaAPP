@@ -42,6 +42,12 @@ Esta carpeta contiene los repositorios públicos de léxicos, diccionarios Stron
 ### 8. `morphgnt-strongs-greek-xml/` (MorphGNT)
 * **Formatos:** XML con caracteres griegos Unicode reales (koiné) y morfología detallada.
 
+### 9. `spurgeon-treasury-of-david/` (traducción propia)
+* **Formatos:** 127 ficheros markdown `salmo-N.es.md` y un `manifiesto.json` con el detalle de cada uno.
+* **Contenido:** *The Treasury of David* de C. H. Spurgeon (1870-1882, dominio público), comentario de los Salmos **traducido al español** en la máquina de traducción (`/srv/comentarios`). Unas 500 000 palabras. La traducción es obra derivada nueva y por tanto propia.
+* **Estado:** integrado **por capítulo** (`npm run import:commentaries-psalms`): un bloque por salmo (`verse_start=1` … último versículo RV60). No se troceó versículo a versículo.
+* **Faltan 23 salmos** (48, 58, 63, 66, 68, 70, 72, 73, 77, 79-87, 103, 111, 114, 119, 141), aún sin traducir.
+
 ---
 
 ## Guía de Integración Sugerida

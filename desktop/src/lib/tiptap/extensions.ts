@@ -15,7 +15,7 @@ import Underline from "@tiptap/extension-underline";
 import { TextStyle, FontSize, FontFamily, Color } from "@tiptap/extension-text-style";
 import TextAlign from "@tiptap/extension-text-align";
 import { Table, TableRow, TableCell, TableHeader } from "@tiptap/extension-table";
-import { Placeholder, TrailingNode } from "@tiptap/extensions";
+import { Placeholder } from "@tiptap/extensions";
 
 import { VerseBlock } from "./nodes/verseBlock";
 import { DictBlock } from "./nodes/dictBlock";
@@ -50,9 +50,7 @@ export function buildNoteExtensions(): Extensions {
     TableCell,
     TableHeader,
     Placeholder.configure({ placeholder: "Escribe tu nota…" }),
-    // Garantiza un parrafo al final: sin el, una nota que termina en tabla o
-    // imagen deja al usuario sin sitio donde escribir.
-    TrailingNode,
+    // StarterKit ya incluye el párrafo final; registrarlo dos veces duplica el plugin.
     ...bibliaNodes,
   ];
 }

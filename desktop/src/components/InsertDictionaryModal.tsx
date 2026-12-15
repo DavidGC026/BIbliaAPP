@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import * as api from "@/lib/api";
+import * as repo from "@/lib/repo";
 import { parseDictionaryDefinition } from "@/lib/dictionary";
 import type { StrongEntry } from "@/lib/types";
 
@@ -50,8 +50,13 @@ export function InsertDictionaryModal({ open, onClose, onInsert }: Props) {
     }
     setLoading(true);
     setError(null);
-    api
-      .searchDictionary({ q: debounced, lang, page, browse: browse && !hasValidQuery })
+    repo
+      .repoSearchDictionary({
+        q: debounced,
+        lang,
+        page,
+        browse: browse && !hasValidQuery,
+      })
       .then((data) => {
         setEntries(data.entries);
         setTotalPages(data.totalPages);
@@ -66,8 +71,14 @@ export function InsertDictionaryModal({ open, onClose, onInsert }: Props) {
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4">
       <div className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-xl border border-border bg-card shadow-xl">
         <div className="flex items-center justify-between border-b border-border p-4">
-          <h2 className="font-bold text-foreground">Insertar del diccionario</h2>
-          <button type="button" onClick={onClose} className="text-sm text-muted-foreground">
+          <h2 className="font-bold text-foreground">
+            Insertar del diccionario
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-sm text-muted-foreground"
+          >
             Cerrar
           </button>
         </div>
@@ -111,13 +122,17 @@ export function InsertDictionaryModal({ open, onClose, onInsert }: Props) {
             <p className="text-muted-foreground">Buscando…</p>
           ) : entries.length === 0 ? (
             <p className="text-center text-sm text-muted-foreground">
-              {error ?? (shouldFetch ? "Sin resultados." : "Escribe al menos 2 caracteres.")}
+              {error ??
+                (shouldFetch
+                  ? "Sin resultados."
+                  : "Escribe al menos 2 caracteres.")}
             </p>
           ) : (
             <div className="space-y-2">
               {entries.map((item) => {
                 const preview =
-                  parseDictionaryDefinition(item.definition)[0]?.text ?? item.definition;
+                  parseDictionaryDefinition(item.definition)[0]?.text ??
+                  item.definition;
                 return (
                   <Card
                     key={item.strongCode}
@@ -128,10 +143,14 @@ export function InsertDictionaryModal({ open, onClose, onInsert }: Props) {
                     }}
                   >
                     <div className="flex flex-wrap items-baseline gap-2">
-                      <span className="font-extrabold text-primary">{item.strongCode}</span>
+                      <span className="font-extrabold text-primary">
+                        {item.strongCode}
+                      </span>
                       <span className="font-semibold">{item.lemma}</span>
                     </div>
-                    <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{preview}</p>
+                    <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
+                      {preview}
+                    </p>
                   </Card>
                 );
               })}
@@ -141,7 +160,11 @@ export function InsertDictionaryModal({ open, onClose, onInsert }: Props) {
 
         {totalPages > 1 ? (
           <div className="flex items-center justify-between border-t border-border p-3">
-            <Button variant="ghost" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+            <Button
+              variant="ghost"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => p - 1)}
+            >
               ←
             </Button>
             <span className="text-xs text-muted-foreground">

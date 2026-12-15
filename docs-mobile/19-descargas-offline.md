@@ -31,17 +31,34 @@ La pantalla `mobile/app/downloads.tsx` ya no ejecuta descargas directamente; enc
 
 ---
 
-## Segundo plano
+## Segundo plano (Android, 4.4.1)
 
-Alcance implementado:
+El módulo local `mobile/modules/offline-downloads` ejecuta la cola mediante
+`HeadlessJsTaskService`, con una notificación de progreso y servicio `dataSync`.
+Mantiene la CPU activa durante la descarga sin encender la pantalla. Cambiar
+de app, bloquear la pantalla o retirar la actividad de recientes no detiene
+el servicio en Android estándar.
 
-- La descarga continúa aunque el usuario salga de `Descargas` y navegue por la app.
-- La cola se guarda en SQLite (`meta.offline_download_queue_v1`).
-- Si la app se abre de nuevo y había tareas pendientes, se reanudan como `queued`.
+La cola continúa en SQLite (`meta.offline_download_queue_v1`). Las Biblias
+conservan los libros completos; Strong y las referencias conservan cada
+página importada. Filas y punto de reanudación se confirman en una misma
+transacción. Las escrituras de otras secciones esperan fuera de esa
+transacción para que un fallo no revierta también sus cambios. Interlineal
+y comentarios ya conservaban los capítulos completos.
 
-Limitación actual:
+El servicio termina con la cola, también si hay errores. Respeta el límite
+de seis horas de Android 15+ y libera el bloqueo de CPU. Tras apagar el
+teléfono, forzar la detención o perder el proceso, se retoman las tareas
+pendientes al abrir la app; los errores de red se pueden reintentar sin
+descargar de nuevo los bloques confirmados. No se inicia un servicio desde
+el arranque del teléfono.
 
-- No es un servicio nativo Android de larga duración con notificación persistente. Si el sistema mata completamente la app, la tarea se reanuda al volver a abrirla.
+Requiere un APK nuevo: Expo Go, los APK anteriores e iOS mantienen el
+funcionamiento dentro de la app, y la pantalla muestra esa limitación.
+
+Referencias: [Headless JS](https://reactnative.dev/docs/headless-js-android),
+[servicio dataSync](https://developer.android.com/develop/background-work/services/fgs/service-types#data-sync),
+[límites de Android](https://developer.android.com/develop/background-work/services/fgs/timeout).
 
 ---
 
@@ -66,6 +83,12 @@ npm run android
 
 1. Abre **Biblia** y toca la banda de descarga.
 2. Descarga una versión bíblica.
-3. Sal de la pantalla durante la descarga y navega por la app.
-4. Vuelve a **Descargas** y confirma que el progreso sigue.
-5. Cierra y abre la app; una tarea pendiente debe reanudarse.
+3. Cambia de app y bloquea la pantalla; comprueba el avance en la notificación.
+4. Vuelve a **Descargas** y confirma que el progreso sigue y la notificación desaparece al terminar.
+5. Fuerza el cierre durante una descarga y abre la app: debe retomar libros/páginas confirmados.
+6. Corta la red y reintenta: las referencias no deben duplicarse.
+
+`npm run check:downloads` verifica con SQLite real la reanudación, el rollback
+de filas y checkpoint, las escrituras simultáneas y la recuperación de la
+cola. La prueba sustituye el puente Android: bloquear la pantalla se valida
+por separado en un dispositivo/emulador.

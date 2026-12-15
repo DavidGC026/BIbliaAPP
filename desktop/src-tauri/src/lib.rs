@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager};
 
+mod offline;
+
 static OAUTH_LISTENER_BUSY: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, serde::Serialize)]
@@ -190,7 +192,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![start_google_oauth_listener])
+        .invoke_handler(tauri::generate_handler![start_google_oauth_listener, offline::offline_write_batch])
         .setup(|app| {
             #[cfg(desktop)]
             {

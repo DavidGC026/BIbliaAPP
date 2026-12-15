@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useBibleAudio } from "@/lib/use-bible-audio";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import * as api from "@/lib/api";
-import type { TtsVoice } from "@/lib/types";
 
 export interface AudioPlayerProps {
   verses: Array<{ verse: number; text: string }>;
@@ -19,281 +18,14 @@ export function BibleAudioPlayer({
   onActiveVerseChange,
   onClose,
 }: AudioPlayerProps) {
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
-  const [currentVerseIndex, setCurrentVerseIndex] = useState(0);
-  const [rate, setRate] = useState(1);
-  const [isMuted, setIsMuted] = useState(false);
-
-  // Engine selection: "kokoro" (Neural AI) or "browser" (Web Speech API)
-  const [engine, setEngine] = useState<"kokoro" | "browser">("kokoro");
-  const [kokoroVoices, setKokoroVoices] = useState<TtsVoice[]>([]);
-  const [selectedKokoroVoice, setSelectedKokoroVoice] = useState("em_alex");
-  const [browserVoices, setBrowserVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [selectedBrowserVoice, setSelectedBrowserVoice] =
-    useState<SpeechSynthesisVoice | null>(null);
-
-  const isSpeakingRef = useRef(false);
-  const verseIndexRef = useRef(0);
-  verseIndexRef.current = currentVerseIndex;
-
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const nextAudioPrefetchRef = useRef<HTMLAudioElement | null>(null);
-
-  // 1. Check Kokoro availability
-  useEffect(() => {
-    api
-      .getTtsVoices()
-      .then((data) => {
-        if (data.available && data.voices?.length > 0) {
-          setKokoroVoices(data.voices);
-          setEngine("kokoro");
-          setSelectedKokoroVoice(data.voices[0].id);
-        } else {
-          setEngine("browser");
-        }
-      })
-      .catch(() => {
-        setEngine("browser");
-      });
-  }, []);
-
-  // 2. Load browser voices as fallback / option
-  useEffect(() => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-
-    const loadVoices = () => {
-      const available = window.speechSynthesis.getVoices();
-      const spanishVoices = available.filter((v) => v.lang.startsWith("es"));
-      const allVoices = spanishVoices.length > 0 ? spanishVoices : available;
-      setBrowserVoices(allVoices);
-      if (allVoices.length > 0 && !selectedBrowserVoice) {
-        const bestVoice =
-          allVoices.find(
-            (v) =>
-              v.name.includes("Google") ||
-              v.name.includes("Natural") ||
-              v.name.includes("Sabina") ||
-              v.name.includes("Paulina") ||
-              v.name.includes("Jorge"),
-          ) || allVoices[0];
-        setSelectedBrowserVoice(bestVoice);
-      }
-    };
-
-    loadVoices();
-    window.speechSynthesis.onvoiceschanged = loadVoices;
-
-    return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-    };
-  }, []);
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      stopPlayback();
-    };
-  }, []);
-
-  // Helper: clean verse text for speech (strip brackets, strong numbers, notes)
-  const cleanVerseText = (text: string) => {
-    return text
-      .replace(/\[\d+\]/g, "")
-      .replace(/<[^>]*>/g, "")
-      .replace(/\b[HG]\d+\b/g, "")
-      .replace(/\s+/g, " ")
-      .trim();
-  };
-
-  const stopPlayback = () => {
-    isSpeakingRef.current = false;
-    setIsPlaying(false);
-    setIsPaused(false);
-    if (onActiveVerseChange) onActiveVerseChange(null);
-
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.src = "";
-      audioRef.current = null;
-    }
-    if (nextAudioPrefetchRef.current) {
-      nextAudioPrefetchRef.current.src = "";
-      nextAudioPrefetchRef.current = null;
-    }
-
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-  };
-
-  const playVerse = (index: number) => {
-    if (index >= verses.length) {
-      stopPlayback();
-      return;
-    }
-
-    const verse = verses[index];
-    if (!verse) return;
-
-    setCurrentVerseIndex(index);
-    if (onActiveVerseChange) onActiveVerseChange(verse.verse);
-
-    const rawText = cleanVerseText(verse.text);
-    if (!rawText) {
-      playVerse(index + 1);
-      return;
-    }
-
-    if (engine === "kokoro") {
-      playKokoroAudio(index, rawText);
-    } else {
-      playBrowserSpeech(index, rawText);
-    }
-  };
-
-  const playKokoroAudio = (index: number, text: string) => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-    }
-
-    const audioUrl = api.getTtsAudioUrl(text, selectedKokoroVoice, rate);
-    const audio = new Audio(audioUrl);
-    audio.playbackRate = 1;
-    audio.muted = isMuted;
-    audioRef.current = audio;
-
-    audio.onended = () => {
-      if (isSpeakingRef.current) {
-        playVerse(index + 1);
-      }
-    };
-
-    audio.onerror = () => {
-      console.warn("Kokoro TTS falló, intentando voz del sistema...");
-      playBrowserSpeech(index, text);
-    };
-
-    audio
-      .play()
-      .then(() => {
-        prefetchNextKokoro(index + 1);
-      })
-      .catch((err) => {
-        console.warn("Error al reproducir audio:", err);
-        playBrowserSpeech(index, text);
-      });
-  };
-
-  const prefetchNextKokoro = (nextIndex: number) => {
-    if (nextIndex < verses.length) {
-      const nextText = cleanVerseText(verses[nextIndex].text);
-      if (nextText) {
-        const nextUrl = api.getTtsAudioUrl(
-          nextText,
-          selectedKokoroVoice,
-          rate,
-        );
-        const prefetchAudio = new Audio();
-        prefetchAudio.src = nextUrl;
-        prefetchAudio.preload = "auto";
-        nextAudioPrefetchRef.current = prefetchAudio;
-      }
-    }
-  };
-
-  const playBrowserSpeech = (index: number, text: string) => {
-    if (!("speechSynthesis" in window)) {
-      stopPlayback();
-      return;
-    }
-
-    window.speechSynthesis.cancel();
-
-    const utterance = new SpeechSynthesisUtterance(text);
-    if (selectedBrowserVoice) {
-      utterance.voice = selectedBrowserVoice;
-    }
-    utterance.rate = rate;
-    utterance.lang = selectedBrowserVoice?.lang || "es-ES";
-
-    utterance.onend = () => {
-      if (isSpeakingRef.current) {
-        playVerse(index + 1);
-      }
-    };
-
-    utterance.onerror = () => {
-      if (isSpeakingRef.current) {
-        playVerse(index + 1);
-      }
-    };
-
-    window.speechSynthesis.speak(utterance);
-  };
-
-  const handleStart = () => {
-    isSpeakingRef.current = true;
-    setIsPlaying(true);
-    setIsPaused(false);
-    playVerse(currentVerseIndex);
-  };
-
-  const handlePauseResume = () => {
-    if (isPaused) {
-      setIsPaused(false);
-      setIsPlaying(true);
-      isSpeakingRef.current = true;
-      if (engine === "kokoro" && audioRef.current) {
-        audioRef.current.play();
-      } else if (engine === "browser") {
-        window.speechSynthesis.resume();
-      } else {
-        playVerse(currentVerseIndex);
-      }
-    } else {
-      setIsPaused(true);
-      isSpeakingRef.current = false;
-      if (engine === "kokoro" && audioRef.current) {
-        audioRef.current.pause();
-      } else if (engine === "browser") {
-        window.speechSynthesis.pause();
-      }
-    }
-  };
-
-  const handleSkipNext = () => {
-    if (currentVerseIndex < verses.length - 1) {
-      const nextIdx = currentVerseIndex + 1;
-      setCurrentVerseIndex(nextIdx);
-      if (isPlaying && !isPaused) {
-        playVerse(nextIdx);
-      } else if (onActiveVerseChange) {
-        onActiveVerseChange(verses[nextIdx].verse);
-      }
-    }
-  };
-
-  const handleSkipPrev = () => {
-    if (currentVerseIndex > 0) {
-      const prevIdx = currentVerseIndex - 1;
-      setCurrentVerseIndex(prevIdx);
-      if (isPlaying && !isPaused) {
-        playVerse(prevIdx);
-      } else if (onActiveVerseChange) {
-        onActiveVerseChange(verses[prevIdx].verse);
-      }
-    }
-  };
-
-  const handleSpeedChange = (newRate: number) => {
-    setRate(newRate);
-    if (isPlaying && !isPaused) {
-      playVerse(currentVerseIndex);
-    }
-  };
+  const {
+    isPlaying, isPaused, currentVerseIndex, rate, isMuted, engine, error,
+    kokoroVoices, selectedKokoroVoice, browserVoices, selectedBrowserVoice,
+    play: handleStart, pause, stop: stopPlayback, next: handleSkipNext,
+    previous: handleSkipPrev, setRate: handleSpeedChange, setMuted,
+    setEngine, setKokoroVoice: setSelectedKokoroVoice, setBrowserVoice: setSelectedBrowserVoice,
+  } = useBibleAudio({ verses, chapterLabel, onActiveVerseChange, loadVoices: api.getTtsVoices, audioUrl: api.getTtsAudioUrl });
+  const handlePauseResume = () => isPaused ? handleStart() : pause();
 
   const currentVerse = verses[currentVerseIndex];
 
@@ -337,11 +69,7 @@ export function BibleAudioPlayer({
 
             {/* Mute button */}
             <button
-              onClick={() => {
-                const nextMuted = !isMuted;
-                setIsMuted(nextMuted);
-                if (audioRef.current) audioRef.current.muted = nextMuted;
-              }}
+              onClick={() => setMuted(!isMuted)}
               className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
               title={isMuted ? "Activar sonido" : "Silenciar"}
             >
@@ -365,6 +93,7 @@ export function BibleAudioPlayer({
           </div>
         </div>
 
+        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
         {/* Playback Controls & Voice Selector */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -383,7 +112,7 @@ export function BibleAudioPlayer({
               <Button
                 variant="primary"
                 size="sm"
-                onClick={isPlaying ? handlePauseResume : handleStart}
+                onClick={handleStart}
                 className="gap-1.5 px-3 h-8 shadow-sm"
               >
                 <Icon name="play" size={14} />
@@ -411,7 +140,7 @@ export function BibleAudioPlayer({
               ›
             </Button>
 
-            {isPlaying && (
+            {(isPlaying || isPaused) && (
               <Button
                 variant="outline"
                 size="sm"
@@ -455,6 +184,7 @@ export function BibleAudioPlayer({
 
             {engine === "kokoro" && kokoroVoices.length > 0 && (
               <select
+                aria-label="Voz de lectura"
                 value={selectedKokoroVoice}
                 onChange={(e) => setSelectedKokoroVoice(e.target.value)}
                 className="rounded-lg border border-border bg-background px-2 py-1 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
@@ -469,6 +199,7 @@ export function BibleAudioPlayer({
 
             {engine === "browser" && browserVoices.length > 0 && (
               <select
+                aria-label="Voz de lectura"
                 value={selectedBrowserVoice?.name || ""}
                 onChange={(e) => {
                   const voice = browserVoices.find(

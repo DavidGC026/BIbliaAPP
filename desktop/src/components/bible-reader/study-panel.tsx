@@ -2,14 +2,15 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
-import { parseMarkdownBlocks, type InlineToken } from "@/lib/commentaryMarkdown";
-import type {
-  Verse,
-  VerseCommentaryEntry,
-  VerseNoteLink,
-} from "@/lib/types";
+import {
+  parseMarkdownBlocks,
+  type InlineToken,
+} from "@/lib/commentaryMarkdown";
+import type { Verse, VerseCommentaryEntry, VerseNoteLink } from "@/lib/types";
 
 interface StudyPanelProps {
+  activeTab: StudyTab;
+  onTabChange: (tab: StudyTab) => void;
   bookName: string;
   chapter: number;
   currentVerse: number;
@@ -17,6 +18,10 @@ interface StudyPanelProps {
   verses: Verse[];
   noteLinks: VerseNoteLink[];
   commentaries: VerseCommentaryEntry[];
+  commentariesLoading: boolean;
+  commentariesError?: string;
+  commentariesOfflineAvailable: boolean;
+  onRetryCommentaries: () => void;
   canAnnotate: boolean;
   onSaveNote: (verse: number, text: string) => Promise<void>;
   onDeleteNote: (linkId: number) => Promise<void>;
@@ -24,9 +29,11 @@ interface StudyPanelProps {
   onClose: () => void;
 }
 
-type StudyTab = "notes" | "commentaries" | "crossrefs";
+export type StudyTab = "notes" | "commentaries" | "crossrefs";
 
 export function StudyPanel({
+  activeTab,
+  onTabChange,
   bookName,
   chapter,
   currentVerse,
@@ -34,13 +41,16 @@ export function StudyPanel({
   verses,
   noteLinks,
   commentaries,
+  commentariesLoading,
+  commentariesError,
+  commentariesOfflineAvailable,
+  onRetryCommentaries,
   canAnnotate,
   onSaveNote,
   onDeleteNote,
   onSelectVerse,
   onClose,
 }: StudyPanelProps) {
-  const [activeTab, setActiveTab] = useState<StudyTab>("notes");
   const targetVerse = selectedVerse ?? currentVerse;
 
   // Note editing state
@@ -61,7 +71,7 @@ export function StudyPanel({
   const currentAuthor =
     selectedAuthor && authors.includes(selectedAuthor)
       ? selectedAuthor
-      : authors[0] ?? null;
+      : (authors[0] ?? null);
   const activeCommentary = verseCommentaries.find(
     (c) => c.author === currentAuthor,
   );
@@ -118,7 +128,7 @@ export function StudyPanel({
       <div className="grid grid-cols-3 border-b border-border/40 bg-muted/40 p-1 text-xs">
         <button
           type="button"
-          onClick={() => setActiveTab("notes")}
+          onClick={() => onTabChange("notes")}
           className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 font-semibold transition-colors ${
             activeTab === "notes"
               ? "bg-card text-foreground shadow-sm"
@@ -131,7 +141,8 @@ export function StudyPanel({
 
         <button
           type="button"
-          onClick={() => setActiveTab("commentaries")}
+          onClick={() => onTabChange("commentaries")}
+          aria-pressed={activeTab === "commentaries"}
           className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 font-semibold transition-colors ${
             activeTab === "commentaries"
               ? "bg-card text-foreground shadow-sm"
@@ -144,7 +155,7 @@ export function StudyPanel({
 
         <button
           type="button"
-          onClick={() => setActiveTab("crossrefs")}
+          onClick={() => onTabChange("crossrefs")}
           className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 font-semibold transition-colors ${
             activeTab === "crossrefs"
               ? "bg-card text-foreground shadow-sm"
@@ -228,7 +239,9 @@ export function StudyPanel({
             {/* Chapter Notes List */}
             {noteLinks.length === 0 && editingVerse == null ? (
               <div className="py-8 text-center text-xs text-muted-foreground space-y-2">
-                <p>No hay notas guardadas en {bookName} {chapter}.</p>
+                <p>
+                  No hay notas guardadas en {bookName} {chapter}.
+                </p>
                 <p className="text-[11px] opacity-80">
                   Selecciona un versículo para añadir tu primer apunte.
                 </p>
@@ -259,10 +272,7 @@ export function StudyPanel({
                         <button
                           type="button"
                           onClick={() =>
-                            startEditNote(
-                              link.verse,
-                              link.noteContent ?? "",
-                            )
+                            startEditNote(link.verse, link.noteContent ?? "")
                           }
                           className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                           title="Editar nota"
@@ -301,6 +311,7 @@ export function StudyPanel({
                 <select
                   value={currentAuthor ?? ""}
                   onChange={(e) => setSelectedAuthor(e.target.value)}
+                  aria-label="Autor del comentario"
                   className="rounded-lg border border-border bg-card px-2.5 py-1 text-xs text-foreground outline-none"
                 >
                   {authors.map((a) => (
@@ -312,7 +323,28 @@ export function StudyPanel({
               )}
             </div>
 
-            {activeCommentary ? (
+            {commentariesLoading ? (
+              <p
+                role="status"
+                className="py-8 text-center text-xs text-muted-foreground"
+              >
+                Cargando comentarios…
+              </p>
+            ) : commentariesError ? (
+              <div
+                role="alert"
+                className="space-y-3 py-4 text-xs text-destructive"
+              >
+                <p>{commentariesError}</p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onRetryCommentaries}
+                >
+                  Reintentar comentarios
+                </Button>
+              </div>
+            ) : activeCommentary ? (
               <Card className="p-4 space-y-3 bg-card border-border/80">
                 <div className="border-b border-border/40 pb-2">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
@@ -321,19 +353,40 @@ export function StudyPanel({
                   <h4 className="text-sm font-bold text-foreground">
                     {activeCommentary.author}
                   </h4>
+                  {commentariesOfflineAvailable && (
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      Disponible sin conexión
+                    </p>
+                  )}
                 </div>
                 <div className="text-xs text-muted-foreground leading-relaxed space-y-2">
-                  {parseMarkdownBlocks(activeCommentary.contentMd).map((block, i) =>
-                    renderBlock(block, i),
+                  {parseMarkdownBlocks(activeCommentary.contentMd).map(
+                    (block, i) => renderBlock(block, i),
                   )}
                 </div>
               </Card>
             ) : (
               <div className="py-8 text-center text-xs text-muted-foreground space-y-1">
-                <p>No hay comentarios disponibles para el versículo {targetVerse}.</p>
-                <p className="text-[11px] opacity-75">
-                  Haz clic en otro versículo para consultar sus notas expositivas.
-                </p>
+                {commentaries.length ? (
+                  <>
+                    <p>
+                      No hay comentarios disponibles para el versículo{" "}
+                      {targetVerse}.
+                    </p>
+                    <p className="text-[11px] opacity-75">
+                      Selecciona otro versículo para consultar los comentarios
+                      de este capítulo.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p>No hay comentarios publicados para este capítulo.</p>
+                    <p className="text-[11px] opacity-75">
+                      La colección todavía no cubre todos los capítulos de la
+                      Biblia.
+                    </p>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -352,7 +405,8 @@ export function StudyPanel({
             ) : null}
 
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Las referencias cruzadas te permiten comparar pasajes paralelos en el Antiguo y Nuevo Testamento con temas coincidentes.
+              Las referencias cruzadas te permiten comparar pasajes paralelos en
+              el Antiguo y Nuevo Testamento con temas coincidentes.
             </p>
           </div>
         )}
@@ -379,7 +433,10 @@ function renderBlock(block: any, key: number) {
   }
   if (block.type === "quote") {
     return (
-      <blockquote key={key} className="border-l-2 border-primary/60 pl-2.5 my-2 italic text-muted-foreground">
+      <blockquote
+        key={key}
+        className="border-l-2 border-primary/60 pl-2.5 my-2 italic text-muted-foreground"
+      >
         {renderInline(block.inline)}
       </blockquote>
     );
@@ -399,7 +456,6 @@ function renderBlock(block: any, key: number) {
 }
 
 function renderInline(tokens: InlineToken[]) {
-
   return tokens.map((t, idx) => {
     let node: React.ReactNode = t.text;
     if (t.bold) node = <strong key={idx}>{node}</strong>;

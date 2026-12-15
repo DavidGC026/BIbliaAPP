@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import * as api from "@/lib/api";
+import * as repo from "@/lib/repo";
 import type { CrossReference } from "@/lib/types";
 
 type Props = {
@@ -29,13 +29,24 @@ export function CrossReferencesModal({
 
   useEffect(() => {
     if (!open || !bookId || verse === null) return;
+    let active = true;
     setLoading(true);
+    setRefs([]);
     setError(null);
-    api
-      .getCrossReferences(bibleId, bookId, chapter, verse)
-      .then(({ references }) => setRefs(references))
-      .catch((err) => setError(err instanceof Error ? err.message : "Error"))
-      .finally(() => setLoading(false));
+    repo
+      .repoGetCrossReferences(bibleId, bookId, chapter, verse)
+      .then(({ references }) => {
+        if (active) setRefs(references);
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : "Error");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [open, bibleId, bookId, chapter, verse]);
 
   if (!open) return null;
@@ -45,10 +56,16 @@ export function CrossReferencesModal({
       <div className="flex max-h-[85vh] w-full max-w-lg flex-col rounded-t-xl border border-border bg-card shadow-xl sm:rounded-xl">
         <div className="flex items-start justify-between gap-3 border-b border-border p-4">
           <div>
-            <h2 className="text-lg font-extrabold text-foreground">Referencias cruzadas</h2>
+            <h2 className="text-lg font-extrabold text-foreground">
+              Referencias cruzadas
+            </h2>
             <p className="text-sm font-semibold text-primary">{reference}</p>
           </div>
-          <button type="button" onClick={onClose} className="text-sm font-semibold text-muted-foreground">
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-sm font-semibold text-muted-foreground"
+          >
             Cerrar
           </button>
         </div>
@@ -75,7 +92,9 @@ export function CrossReferencesModal({
                   <p className="font-bold text-primary">
                     {item.book_name} {item.chapter}:{item.verse}
                   </p>
-                  <p className="mt-1 text-sm leading-relaxed text-foreground">{item.text}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-foreground">
+                    {item.text}
+                  </p>
                 </button>
               ))}
             </div>

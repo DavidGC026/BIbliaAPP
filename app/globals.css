@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import 'shadcn/tailwind.css';
+@import './vendor/shadcn-utilities.css';
 
 /* Los temas sepia-dark, midnight, forest, dvg y ubg son paletas oscuras:
    deben activar las variantes `dark:` igual que la clase .dark */
@@ -1117,6 +1117,11 @@
 
 .reader-paragraphs .interlinear-panel,
 .reader-paragraphs .verse-commentary {
+  display: block;
+  width: 100%;
+}
+
+.reader-paragraphs > li.interlinear-superscription {
   display: block;
   width: 100%;
 }

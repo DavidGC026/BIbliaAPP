@@ -41,6 +41,14 @@ export async function GET(req: NextRequest) {
     }
 
     const words = await findInterlinearWords({ bookId, chapter, verse })
+    // Un capítulo vacío no debe cachearse: tras importar el AT, Génesis
+    // seguiría pintando 0 palabras durante max-age si el navegador guardó {}.
+    if (words.length === 0) {
+      return NextResponse.json(
+        { words },
+        { headers: { "Cache-Control": "no-store" } },
+      )
+    }
     return json({ words })
   } catch (error) {
     return NextResponse.json(

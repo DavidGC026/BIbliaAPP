@@ -49,7 +49,6 @@ type TokenGetter = () => string | null;
 
 let getToken: TokenGetter = () => null;
 
-
 export function setApiTokenGetter(getter: TokenGetter) {
   getToken = getter;
 }
@@ -58,14 +57,17 @@ export function getApiToken(): string | null {
   return getToken();
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function request<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
   const headers = new Headers(options.headers);
   if (!headers.has("Content-Type") && options.body) {
     headers.set("Content-Type", "application/json");
   }
 
   const token = getToken();
-  if (token) {
+  if (token && !headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
@@ -93,6 +95,135 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 // — Auth —
+export async function previewGroupByCode(code: string) {
+  return request<{ group: import("./types").GroupPreview }>(
+    `/api/groups/preview?code=${encodeURIComponent(code.trim())}`,
+  );
+}
+
+export async function regenerateGroupInvite(groupId: number) {
+  return request<{ success: boolean; invite_code: string }>(
+    `/api/groups/${groupId}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ action: "regenerate_invite" }),
+    },
+  );
+}
+
+export async function listMyPrayers() {
+  return request<{ prayers: import("./types").UserPrayer[] }>("/api/prayers");
+}
+
+export async function createPrayer(input: {
+  title: string;
+  description?: string;
+  visibility?: "private" | "group";
+  groupId?: number | null;
+}) {
+  return request<{ id: number }>("/api/prayers", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updatePrayerStatus(id: number, status: string) {
+  return request<{ success: boolean }>("/api/prayers", {
+    method: "PUT",
+    body: JSON.stringify({ id, status }),
+  });
+}
+
+export async function deletePrayer(id: number) {
+  return request<{ success: boolean }>(`/api/prayers?id=${id}`, {
+    method: "DELETE",
+  });
+}
+
+export async function listFriends() {
+  return request<{ friends: import("./types").FriendUser[] }>("/api/friends");
+}
+
+export async function listPendingFriendRequests() {
+  return request<{ requests: import("./types").FriendRequest[] }>(
+    "/api/friends?tab=pending",
+  );
+}
+
+export async function sendFriendRequest(userId: number) {
+  return request<{ success: boolean }>("/api/friends", {
+    method: "POST",
+    body: JSON.stringify({ userId }),
+  });
+}
+
+export async function respondFriendRequest(
+  requesterId: number,
+  action: "accept" | "reject",
+) {
+  return request<{ success: boolean }>("/api/friends", {
+    method: "PATCH",
+    body: JSON.stringify({ requesterId, action }),
+  });
+}
+
+export async function searchUsers(query: string) {
+  return request<{ users: import("./types").FriendUser[] }>(
+    `/api/users/search?q=${encodeURIComponent(query)}`,
+  );
+}
+
+export async function getPublicProfile(username: string) {
+  return request<{ profile: import("./types").PublicProfile }>(
+    `/api/profile/${encodeURIComponent(username)}`,
+  );
+}
+
+export async function followUser(username: string) {
+  return request<{ success: boolean }>(
+    `/api/profile/${encodeURIComponent(username)}/follow`,
+    {
+      method: "POST",
+    },
+  );
+}
+
+export async function unfollowUser(username: string) {
+  return request<{ success: boolean }>(
+    `/api/profile/${encodeURIComponent(username)}/follow`,
+    {
+      method: "DELETE",
+    },
+  );
+}
+
+export async function listDiscipleship() {
+  return request<{
+    asMentor: import("./types").DiscipleshipRelation[];
+    asDisciple: import("./types").DiscipleshipRelation[];
+  }>("/api/discipleship");
+}
+
+export async function requestDiscipleship(mentorUsername: string) {
+  return request<{ success: boolean; id: number }>("/api/discipleship", {
+    method: "POST",
+    body: JSON.stringify({ mentorUsername }),
+  });
+}
+
+export async function respondDiscipleship(id: number, accept: boolean) {
+  return request<{ success: boolean }>("/api/discipleship", {
+    method: "POST",
+    body: JSON.stringify({ action: "respond", id, accept }),
+  });
+}
+
+export async function getDiscipleProgress(discipleId: number) {
+  return request<{ progress: import("./types").DiscipleProgress }>(
+    `/api/discipleship?discipleId=${discipleId}`,
+  );
+}
+
 export async function login(email: string, password: string) {
   return request<{ success: boolean; user: User; token: string }>(
     "/api/auth/login",
@@ -100,12 +231,30 @@ export async function login(email: string, password: string) {
   );
 }
 
-export async function logout() {
-  return request<{ success: boolean }>("/api/auth/logout", { method: "POST" });
+export async function logout(sessionToken?: string) {
+  return request<{ success: boolean }>("/api/auth/logout", {
+    method: "POST",
+    ...(sessionToken ? { headers: { Authorization: `Bearer ${sessionToken}` } } : {}),
+  });
 }
 
 export async function getMe() {
-  return request<{ user: User | null }>("/api/auth/me");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const result = await request<{ user: User | null; token?: string }>("/api/auth/me", {
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    if (!result || !Object.prototype.hasOwnProperty.call(result, "user") ||
+        (result.user !== null && (!result.user || !Number.isSafeInteger(result.user.id) || result.user.id <= 0)) ||
+        (result.token !== undefined && (typeof result.token !== "string" || !result.token))) {
+      throw new Error("Respuesta de sesión incompleta. Inténtalo de nuevo.");
+    }
+    return result;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export async function forgotPassword(email: string) {
@@ -212,6 +361,24 @@ export async function getCrossReferences(
 
 export async function getChapterArcs() {
   return request<{ keys: number[]; arcs: number[] }>("/api/references?arcs");
+}
+
+export async function exportDictionary(dict = "strong", page = 1) {
+  return request<{
+    rows: [string, string | null, string | null, string | null][];
+    total: number;
+    page: number;
+    totalPages: number;
+  }>(`/api/dictionary?export&dict=${encodeURIComponent(dict)}&page=${page}`);
+}
+
+export async function exportCrossReferences(page = 1) {
+  return request<{
+    rows: [number, number, number][];
+    total: number;
+    page: number;
+    totalPages: number;
+  }>(`/api/references?export&page=${page}`);
 }
 
 export async function listDictionaries() {
@@ -859,4 +1026,3 @@ export async function deleteAccount(password?: string) {
     body: JSON.stringify({ password }),
   });
 }
-

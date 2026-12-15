@@ -9,6 +9,7 @@ import type { FeedComment, FeedPost, ReportTargetType } from "@/lib/types";
 type Props = {
   post: FeedPost;
   onUpdate: (post: FeedPost) => void;
+  onOpenProfile?: (username: string) => void;
   onReport?: (type: ReportTargetType, id: number, label?: string) => void;
   onBlockUser?: (userId: number, name: string) => void;
 };
@@ -29,6 +30,7 @@ function formatDate(iso: string) {
 export function FeedPostCard({
   post,
   onUpdate,
+  onOpenProfile,
   onReport,
   onBlockUser,
 }: Props) {
@@ -103,9 +105,7 @@ export function FeedPostCard({
             {post.user_name ? post.user_name.charAt(0).toUpperCase() : "U"}
           </div>
           <div>
-            <p className="font-semibold text-sm text-foreground">
-              {post.user_name}
-            </p>
+            <button type="button" className="text-left font-semibold text-sm text-foreground hover:text-primary disabled:cursor-default" disabled={!post.user_username || !onOpenProfile} onClick={() => post.user_username && onOpenProfile?.(post.user_username)}>{post.user_name}</button>
             {post.user_username ? (
               <p className="text-xs text-muted-foreground">
                 @{post.user_username}

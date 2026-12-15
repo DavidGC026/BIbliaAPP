@@ -1,3 +1,4 @@
+import { GroupInvitation } from "@/components/GroupInvitation";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -11,7 +12,7 @@ import type {
   GroupSummary,
 } from "@/lib/types";
 
-type GroupTab = "prayers" | "events" | "activity";
+type GroupTab = "prayers" | "events" | "activity" | "invite";
 
 type Props = {
   groupId: number;
@@ -87,7 +88,7 @@ export function GroupDetailPage({ groupId, initialTab = "prayers", onBack }: Pro
     } else if (tab === "events") {
       const { events: list } = await api.getGroupEvents(groupId);
       setEvents(list);
-    } else {
+    } else if (tab === "activity") {
       const { posts: list } = await api.getGroupPosts(groupId);
       setPosts(list);
     }
@@ -124,6 +125,7 @@ export function GroupDetailPage({ groupId, initialTab = "prayers", onBack }: Pro
     { key: "prayers", label: "Oración" },
     { key: "events", label: "Calendario" },
     { key: "activity", label: "Actividad" },
+    { key: "invite", label: "Invitar" },
   ];
 
   return (
@@ -160,6 +162,7 @@ export function GroupDetailPage({ groupId, initialTab = "prayers", onBack }: Pro
           </div>
 
           <div className="space-y-4 p-4">
+            {tab === "invite" && group && <GroupInvitation group={group} onChange={code => setGroup(current => current ? { ...current, invite_code: code } : current)} />}
             {tab === "prayers" &&
               (prayers.length === 0 ? (
                 <p className="text-center text-muted-foreground">

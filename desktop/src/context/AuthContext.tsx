@@ -1,23 +1,12 @@
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import * as api from "@/lib/api";
 import { isAuthError } from "@/lib/authError";
 import { setIsOnline } from "@/lib/network";
 import { prepareOfflineForUser } from "@/lib/repo";
 import { startGoogleSignIn } from "@/lib/googleAuth";
 import { syncAll } from "@/lib/sync";
-import {
-  clearSession,
-  loadSession,
-  persistUser,
-  saveSession,
-} from "@/lib/sessionStore";
+import { sessionStorage } from "@/lib/sessionStore";
+import { createSessionController } from "@/lib/sessionController";
 import type { User } from "@/lib/types";
 
 interface AuthContextValue {
@@ -34,178 +23,85 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isOffline, setIsOffline] = useState(!navigator.onLine);
-
-  const applySession = useCallback(
-    async (sessionToken: string, initialUser?: User) => {
-      setToken(sessionToken);
-      api.setApiTokenGetter(() => sessionToken);
-
-      if (initialUser) {
-        await prepareOfflineForUser(initialUser.id);
-        setUser(initialUser);
-        await saveSession(sessionToken, initialUser);
-      } else {
-        const { user: nextUser } = await api.getMe();
-        if (!nextUser) {
-          throw new Error("No se pudo cargar tu perfil.");
+  const [isOffline, setIsOffline] = useState(navigator.onLine === false);
+  const controller = useMemo(() => {
+    const instance = createSessionController(sessionStorage, async () => {
+      const expectedToken = instance.getSnapshot().token;
+      try {
+        const result = await api.getMe();
+        if (expectedToken === instance.getSnapshot().token) {
+          setIsOffline(false);
+          setIsOnline(true);
         }
-        await prepareOfflineForUser(nextUser.id);
-        setUser(nextUser);
-        await saveSession(sessionToken, nextUser);
+        return result;
+      } catch (error) {
+        if (expectedToken === instance.getSnapshot().token && !isAuthError(error)) setIsOffline(true);
+        throw error;
       }
-      setIsOffline(false);
-      setIsOnline(true);
-      syncAll().catch(() => {});
-    },
-    [],
-  );
-
-  const refreshUser = useCallback(async () => {
-    try {
-      const { user: nextUser } = await api.getMe();
-      if (nextUser) await prepareOfflineForUser(nextUser.id);
-      setUser(nextUser);
-      await persistUser(nextUser);
-      setIsOffline(false);
-      setIsOnline(true);
-      syncAll().catch(() => {});
-      if (!nextUser) {
-        setToken(null);
-        await clearSession();
-      }
-    } catch (err) {
-      if (isAuthError(err)) {
-        setUser(null);
-        setToken(null);
-        await clearSession();
-      } else {
-        setIsOffline(true);
-      }
-    }
+    }, { prepareUser: (nextUser, restoring) => prepareOfflineForUser(nextUser.id, restoring) });
+    return instance;
   }, []);
-
-  useEffect(() => {
-    api.setApiTokenGetter(() => token);
-  }, [token]);
-
-  useEffect(() => {
-    const onOnline = () => {
-      setIsOffline(false);
-      setIsOnline(true);
-      syncAll().catch(() => {});
-      if (token) refreshUser().catch(() => {});
-    };
-    const onOffline = () => {
-      setIsOffline(true);
-      setIsOnline(false);
-    };
-    window.addEventListener("online", onOnline);
-    window.addEventListener("offline", onOffline);
-    return () => {
-      window.removeEventListener("online", onOnline);
-      window.removeEventListener("offline", onOffline);
-    };
-  }, [token, refreshUser]);
+  const [{ user, token }, setSession] = useState(controller.getSnapshot);
 
   useEffect(() => {
     let cancelled = false;
-
-    async function bootstrap() {
-      try {
-        const { token: stored, user: cachedUser } = await loadSession();
-        if (cancelled || !stored) return;
-
-        setToken(stored);
-        api.setApiTokenGetter(() => stored);
-        if (cachedUser) {
-          // En la primera migración, la sesión cacheada identifica al dueño
-          // de los datos privados existentes y permite conservarlos offline.
-          await prepareOfflineForUser(cachedUser.id, true);
-          setUser(cachedUser);
-        }
-
-        try {
-          const { user: nextUser } = await api.getMe();
-          if (cancelled) return;
-          if (nextUser) {
-            await prepareOfflineForUser(nextUser.id);
-            setUser(nextUser);
-            await persistUser(nextUser);
-            setIsOffline(false);
-            setIsOnline(true);
-            syncAll().catch(() => {});
-          } else {
-            setUser(null);
-            setToken(null);
-            await clearSession();
-          }
-        } catch (err) {
-          if (!cancelled && isAuthError(err)) {
-            setUser(null);
-            setToken(null);
-            await clearSession();
-          } else if (!cancelled) {
-            setIsOffline(true);
-          }
-        }
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
-    }
-
-    bootstrap();
+    const unsubscribe = controller.subscribe(setSession);
+    api.setApiTokenGetter(() => controller.getSnapshot().token);
+    controller.bootstrap().finally(() => { if (!cancelled) setIsLoading(false); });
     return () => {
       cancelled = true;
+      unsubscribe();
+      controller.cancelPending();
     };
-  }, []);
+  }, [controller]);
 
-  const login = useCallback(
-    async (email: string, password: string) => {
-      const result = await api.login(email.trim().toLowerCase(), password);
-      await applySession(result.token, result.user);
-    },
-    [applySession],
-  );
+  useEffect(() => {
+    const refresh = () => { void controller.refresh(); };
+    const onOnline = () => { setIsOffline(false); setIsOnline(true); refresh(); };
+    const onOffline = () => { setIsOffline(true); setIsOnline(false); };
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = setInterval(onVisible, 5 * 60 * 1000);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(timer);
+    };
+  }, [controller]);
+
+  useEffect(() => {
+    if (!isLoading && !isOffline && user?.id && token) void syncAll().catch(() => {});
+  }, [isLoading, isOffline, user?.id, token]);
+
+  const login = useCallback(async (email: string, password: string) => {
+    await controller.signIn(() => api.login(email.trim().toLowerCase(), password));
+  }, [controller]);
 
   const loginWithGoogle = useCallback(async () => {
-    const sessionToken = await startGoogleSignIn();
-    await applySession(sessionToken);
-  }, [applySession]);
+    await controller.signIn(async () => ({ token: await startGoogleSignIn() }));
+  }, [controller]);
 
   const logout = useCallback(async () => {
-    try {
-      await api.logout();
-    } catch {
-      // Ignorar errores de red al cerrar sesión
-    }
-    await clearSession();
-    setToken(null);
-    setUser(null);
-  }, []);
+    const outgoingToken = controller.getSnapshot().token;
+    if (outgoingToken) void api.logout(outgoingToken).catch(() => {});
+    await controller.clear();
+  }, [controller]);
 
-  const value = useMemo<AuthContextValue>(
-    () => ({
-      user,
-      token,
-      isLoading,
-      isOffline,
-      login,
-      loginWithGoogle,
-      logout,
-      refreshUser,
-    }),
-    [user, token, isLoading, isOffline, login, loginWithGoogle, logout, refreshUser],
-  );
+  const value = useMemo<AuthContextValue>(() => ({
+    user, token, isLoading, isOffline, login, loginWithGoogle, logout, refreshUser: controller.refresh,
+  }), [user, token, isLoading, isOffline, login, loginWithGoogle, logout, controller]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth debe usarse dentro de AuthProvider");
-  return ctx;
+  const context = useContext(AuthContext);
+  if (!context) throw new Error("useAuth debe usarse dentro de AuthProvider");
+  return context;
 }

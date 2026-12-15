@@ -122,3 +122,7 @@ El getter consulta la credencial actual inmediatamente, sin esperar un render de
 - Los cuerpos de autenticación admiten como máximo 16 KiB; se validan tipos, correo, nombre y longitud de contraseña antes de procesarlos. Los enlaces de correo usan el origen configurado, nunca `Origin` enviado por el cliente. La recuperación consume el token y cambia contraseña atómicamente.
 - Middleware rechaza mutaciones desde orígenes web ajenos. Los clientes móviles sin Origin y Tauri en los tres orígenes exactos siguen admitidos.
 - Pruebas: `npm run check:auth`; integración real con `SECURITY_TEST_DB=1`, `MYSQL_HOST=127.0.0.1`, `MYSQL_DATABASE=biblia_security_test` y `node --import tsx --test lib/security.integration.test.ts`. Usar exclusivamente una BD desechable.
+
+## Controlador compartido — 4.5.1 (2026-10-30)
+
+El controlador acepta una función opcional `prepareUser(user, restoring)` para preparar los datos privados del escritorio antes de publicar una cuenta. Android conserva su adaptación existente. La preparación queda en la misma cola que las escrituras; una respuesta tardía no recupera una sesión cerrada. Si falla el almacén durante el arranque, una nueva validación vuelve a intentar restaurarlo. `npm run check:auth` cubre 38 casos, incluidos fallos de almacenamiento y cambio de cuenta durante la preparación.

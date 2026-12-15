@@ -5,7 +5,6 @@ import {
   type ReaderTheme,
 } from "@/lib/preferences";
 
-
 export interface ReaderSettingsProps {
   preferences: ReaderPreferences;
   onChange: (next: ReaderPreferences) => void;
@@ -192,7 +191,7 @@ export function ReaderSettings({
             className="size-4 rounded border-border text-primary focus:ring-primary"
           />
           <span className="text-xs font-medium text-foreground">
-            Comentarios clásicos
+            Comentarios debajo de los versículos
           </span>
         </label>
         {interlinearAvailable && (
@@ -225,7 +224,9 @@ export function ReaderSettings({
                     key={option.key}
                     type="button"
                     role="radio"
-                    aria-checked={preferences.interlinearLanguage === option.key}
+                    aria-checked={
+                      preferences.interlinearLanguage === option.key
+                    }
                     onClick={() => update({ interlinearLanguage: option.key })}
                     className={`rounded-lg border px-2 py-1 text-[11px] font-semibold ${
                       preferences.interlinearLanguage === option.key

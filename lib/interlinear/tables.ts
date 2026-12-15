@@ -19,6 +19,13 @@ export interface InterlinearWord {
   language: "grc" | "heb" | "arc"
 }
 
+export interface StrongParticleRow {
+  strongCode: string
+  glossEn: string
+  glossEs: string
+  descriptionEs: string | null
+}
+
 /**
  * Tablas del interlineal. DDL canónico en scripts/004_interlinear.sql.
  * verse = 0 son títulos de salmo; no coinciden con un verso de bible_verses.
@@ -114,4 +121,24 @@ export async function deleteInterlinearByLanguage(language: InterlinearWord["lan
     [language],
   )
   return Number(result.affectedRows ?? 0)
+}
+
+const PARTICLE_SQL = `
+  INSERT INTO bible_strong_particles (strong_code, gloss_en, gloss_es, description_es)
+  VALUES ?
+  ON DUPLICATE KEY UPDATE
+    gloss_en = VALUES(gloss_en),
+    gloss_es = VALUES(gloss_es),
+    description_es = VALUES(description_es)
+`
+
+export async function upsertStrongParticles(particles: StrongParticleRow[]): Promise<void> {
+  if (particles.length === 0) return
+  const values = particles.map((particle) => [
+    particle.strongCode,
+    particle.glossEn,
+    particle.glossEs,
+    particle.descriptionEs,
+  ])
+  await getPool().query(PARTICLE_SQL, [values])
 }

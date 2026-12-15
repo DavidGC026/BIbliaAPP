@@ -16,10 +16,7 @@ import {
   type LastPassage,
 } from "@/lib/preferences";
 import * as repo from "@/lib/repo";
-import {
-  cacheChurchName,
-  getCachedChurchName,
-} from "@/lib/offline/appCache";
+import { cacheChurchName, getCachedChurchName } from "@/lib/offline/appCache";
 import type { RecentNotebookNote } from "@/lib/repo";
 import type { AppTab } from "@/lib/nav";
 import { Icon } from "@/components/ui/Icon";
@@ -34,24 +31,30 @@ import type {
 
 type Props = {
   onOpenBible: (target: BibleTarget) => void;
+  onOpenBibleTool: (mode: "search" | "dictionary") => void;
   onNavigate: (tab: AppTab) => void;
   onOpenNote: (notebookId: number, noteId: number) => void;
 };
 
 const HOME_ACTION_SECTIONS: Partial<Record<HomeActionKey, string>> = {
-  read: "bible",
+  read: "reading",
   search: "search",
   universalSearch: "search",
   note: "notebook",
   community: "feed",
   stats: "statistics",
   activity: "activity",
-  downloads: "bible",
-  image: "bible",
-  dictionary: "bible",
+  downloads: "reading",
+  image: "reading",
+  dictionary: "dictionary",
 };
 
-export function HomePage({ onOpenBible, onNavigate, onOpenNote }: Props) {
+export function HomePage({
+  onOpenBible,
+  onOpenBibleTool,
+  onNavigate,
+  onOpenNote,
+}: Props) {
   const { user } = useAuth();
   const allowedSections = parseAllowedSections(user?.allowedSections);
   const allows = (section: string) =>
@@ -74,6 +77,7 @@ export function HomePage({ onOpenBible, onNavigate, onOpenNote }: Props) {
     devotionals: 0,
   });
   const [actions, setActions] = useState<HomeActionKey[]>(getHomeActions);
+  const [verseImageRequest, setVerseImageRequest] = useState(0);
   const [customizing, setCustomizing] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(
     () => !isOnboardingDismissed(),
@@ -82,13 +86,11 @@ export function HomePage({ onOpenBible, onNavigate, onOpenNote }: Props) {
   useEffect(() => {
     setLastPassage(getLastPassage());
     Promise.allSettled([
-      api
-        .getChurchSettings()
-        .then(({ settings }) => {
-          const name = settings.church_name || "BibliaAPP";
-          setChurchName(name);
-          cacheChurchName(name);
-        }),
+      api.getChurchSettings().then(({ settings }) => {
+        const name = settings.church_name || "BibliaAPP";
+        setChurchName(name);
+        cacheChurchName(name);
+      }),
       repo.repoListRecentNotebookNotes(6).then((r) => setNotes(r.notes)),
       repo.repoListFavorites().then((r) => {
         const sorted = [...r.favorites].sort(
@@ -149,185 +151,146 @@ export function HomePage({ onOpenBible, onNavigate, onOpenNote }: Props) {
           chapter: lastPassage.chapter,
         });
       else onNavigate("bible");
-    } else if (key === "search" || key === "universalSearch")
-      onNavigate("search");
+    } else if (key === "search") onOpenBibleTool("search");
+    else if (key === "universalSearch") onNavigate("search");
     else if (key === "note") onNavigate("notes");
-    else if (key === "downloads" || key === "image" || key === "dictionary")
-      onNavigate("bible");
+    else if (key === "downloads") onNavigate("downloads");
+    else if (key === "dictionary") onOpenBibleTool("dictionary");
+    else if (key === "image") setVerseImageRequest((current) => current + 1);
     else if (key === "stats") onNavigate("statistics");
     else if (key === "activity") onNavigate("activity");
     else if (key === "community") onNavigate("feed");
   }
 
   return (
-    <div className="desktop-page space-y-8 p-4 sm:p-6 lg:p-8 w-full">
-
-      {/* 1. TOP HERO GRID: Greeting, Continue Reading, Stats & Verse of the Day */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Greeting, Continue, Stats */}
-        <div className="lg:col-span-7 xl:col-span-7 space-y-6">
-          <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h1 className="text-3xl font-bold tracking-tight text-foreground">
-                ¡Hola, {firstName}!
-              </h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Te damos la bienvenida a {churchName}.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onNavigate("bible")}
-                className="gap-2"
-              >
-                <Icon name="bible" size={16} />
-                <span>Lector</span>
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onNavigate("search")}
-                className="gap-2"
-              >
-                <Icon name="search" size={16} />
-                <span>Buscar</span>
-              </Button>
-            </div>
-          </section>
-
-          {/* Onboarding Box if active */}
-          {showOnboarding ? (
-            <Card className="border-primary/25 bg-primary/10 shadow-sm">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="font-bold text-foreground">
-                    Tres pasos para comenzar
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Lee un capítulo, guarda tu primer versículo y crea una libreta
-                    para tus reflexiones.
-                  </p>
-                </div>
-                <button
-                  className="text-muted-foreground hover:text-foreground text-lg p-1"
-                  onClick={() => {
-                    dismissOnboarding();
-                    setShowOnboarding(false);
-                  }}
-                >
-                  ×
-                </button>
-              </div>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => onNavigate("bible")}>1. Leer</Button>
-                <Button size="sm" variant="outline" onClick={() => onNavigate("profile")}>
-                  2. Ver favoritos
-                </Button>
-                {allows("notebook") ? (
-                  <Button size="sm" variant="outline" onClick={() => onNavigate("notes")}>
-                    3. Crear libreta
-                  </Button>
-                ) : null}
-              </div>
-            </Card>
-          ) : null}
-
-          {/* Continue Reading Card */}
-          {lastPassage ? (
-            <Card className="flex items-center justify-between gap-4 border-primary/30 bg-card p-5 shadow-sm hover:border-primary/50 transition-colors">
-              <div className="flex items-center gap-4 min-w-0">
-                <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary shrink-0">
-                  <Icon name="bible" size={24} />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                    Continuar lectura
-                  </span>
-                  <p className="text-xl font-bold text-foreground truncate">
-                    {lastPassage.bookName} {lastPassage.chapter}
-                  </p>
-                  <p className="text-xs text-muted-foreground truncate">
-                    Versión {lastPassage.bibleAbbr}
-                  </p>
-                </div>
-              </div>
-              <Button
-                onClick={() =>
-                  onOpenBible({
-                    bibleId: lastPassage.bibleId,
-                    bookId: lastPassage.bookId,
-                    chapter: lastPassage.chapter,
-                  })
-                }
-                className="shrink-0 font-bold px-4"
-              >
-                Abrir →
-              </Button>
-            </Card>
-          ) : null}
-
-          {/* Quick Stats Grid */}
-          <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <div className="desktop-page home-page space-y-8 p-5 sm:p-6 lg:p-9">
+      <header className="home-heading">
+        <div>
+          <p className="home-eyebrow">
+            {new Date().toLocaleDateString("es", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+            })}
+          </p>
+          <h1>Un momento para la Palabra</h1>
+          <p className="mt-3 text-sm text-muted-foreground">
+            Hola, {firstName}. Bienvenido a tu espacio de lectura en{" "}
+            {churchName}.
+          </p>
+        </div>
+        {allows("reading") && (
+          <Button
+            variant="outline"
+            onClick={() => onNavigate("bible")}
+            className="gap-2"
+          >
+            <Icon name="bible" size={17} />
+            Abrir la Biblia
+          </Button>
+        )}
+      </header>
+      <div className="home-reading-grid">
+        <section className="reading-resume">
+          <span className="reading-bookmark" aria-hidden="true">
+            <Icon name="bookmark" size={20} />
+          </span>
+          <p className="home-eyebrow">
+            {lastPassage ? "Donde te quedaste" : "Tu lectura de hoy"}
+          </p>
+          <div className="my-6">
+            <h2 className="font-serif text-4xl font-medium tracking-tight">
+              {lastPassage
+                ? `${lastPassage.bookName} ${lastPassage.chapter}`
+                : "Abre un nuevo capítulo"}
+            </h2>
+            <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground">
+              {lastPassage
+                ? `Continúa tu lectura en ${lastPassage.bibleAbbr}. Hay algo nuevo por descubrir en cada pasaje.`
+                : "Encuentra un momento de calma. Lee, escucha y guarda lo que habla a tu corazón."}
+            </p>
+          </div>
+          {allows("reading") && (
+            <Button
+              onClick={() => runAction("read")}
+              className="gap-6 self-start"
+            >
+              {lastPassage ? "Continuar lectura" : "Comenzar a leer"}
+              <Icon name="arrow-right" size={17} />
+            </Button>
+          )}
+          <dl className="home-reading-stats">
             {[
               {
                 value: counts.notebooks,
                 label: "Libretas",
                 tab: "notes" as AppTab,
                 section: "notebook",
-                icon: "notes" as const,
               },
               {
                 value: counts.highlights,
                 label: "Subrayados",
                 tab: "highlights" as AppTab,
                 section: "highlights",
-                icon: "sparkles" as const,
               },
               {
                 value: counts.favorites,
                 label: "Favoritos",
                 tab: "profile" as AppTab,
                 section: "favorites",
-                icon: "heart" as const,
               },
               {
                 value: counts.devotionals,
                 label: "Devocionales",
                 tab: "notes" as AppTab,
                 section: "devotionals",
-                icon: "book" as const,
               },
             ]
               .filter((item) => allows(item.section))
               .map((item) => (
-                <Card
-                  key={item.label}
-                  className="p-3.5 hover:bg-accent/40 transition-colors cursor-pointer"
-                >
-                  <button
-                    className="w-full text-left flex flex-col justify-between h-full"
-                    onClick={() => onNavigate(item.tab)}
-                  >
-                    <div className="flex items-center justify-between text-muted-foreground mb-1">
-                      <span className="text-xs font-semibold">{item.label}</span>
-                      <Icon name={item.icon} size={15} />
-                    </div>
-                    <span className="text-2xl font-bold text-foreground">
+                <div key={item.label}>
+                  <dt className="text-[11px] text-muted-foreground">
+                    {item.label}
+                  </dt>
+                  <dd>
+                    <button
+                      className="mt-1 text-2xl font-medium tabular-nums hover:text-primary"
+                      aria-label={`${item.value} ${item.label}`}
+                      onClick={() => onNavigate(item.tab)}
+                    >
                       {item.value}
-                    </span>
-                  </button>
-                </Card>
+                    </button>
+                  </dd>
+                </div>
               ))}
-          </section>
-        </div>
-
-        {/* Right Column: Verse of the Day */}
-        <div className="lg:col-span-5 xl:col-span-5">
-          <VerseOfDayCard onReadInBible={onOpenBible} />
-        </div>
+          </dl>
+        </section>
+        <VerseOfDayCard
+          onReadInBible={onOpenBible}
+          imageRequest={verseImageRequest}
+        />
       </div>
+      {showOnboarding && (
+        <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-card px-5 py-4">
+          <Icon name="book" className="text-primary" size={20} />
+          <p className="min-w-48 flex-1 text-sm text-muted-foreground">
+            <b className="font-medium text-foreground">
+              Haz de este espacio tuyo.
+            </b>{" "}
+            Lee un capítulo, guarda un versículo y escribe tu primera reflexión.
+          </p>
+          <button
+            aria-label="Cerrar bienvenida"
+            className="icon-button"
+            onClick={() => {
+              dismissOnboarding();
+              setShowOnboarding(false);
+            }}
+          >
+            <Icon name="close" size={17} />
+          </button>
+        </div>
+      )}
 
       {/* 2. ACCIONES RÁPIDAS */}
       <HomeSection
@@ -335,24 +298,31 @@ export function HomePage({ onOpenBible, onNavigate, onOpenNote }: Props) {
         action="Personalizar →"
         onAction={() => setCustomizing(true)}
       >
-        <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+        <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
           {actions.map((key) => {
             const item = availableActions.find((entry) => entry.key === key);
             return item ? (
               <button
                 key={key}
                 onClick={() => runAction(key)}
-                className="flex flex-col items-start rounded-2xl border border-border/80 bg-card p-4 text-left transition-all hover:bg-accent/50 hover:border-primary/30 shadow-sm"
+                className="home-shortcut"
               >
-                <span className="inline-flex rounded-xl bg-primary/10 p-2.5 text-primary mb-2">
+                <span className="inline-flex shrink-0 rounded-lg bg-primary/8 p-2.5 text-primary">
                   <Icon name={item.icon} size={20} />
                 </span>
-                <b className="text-sm font-semibold text-foreground line-clamp-1">
-                  {item.title}
-                </b>
-                <span className="mt-0.5 text-xs text-muted-foreground line-clamp-1">
-                  {item.description}
+                <span className="min-w-0 flex-1">
+                  <b className="block text-sm font-medium text-foreground">
+                    {item.title}
+                  </b>
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    {item.description}
+                  </span>
                 </span>
+                <Icon
+                  name="chevron-right"
+                  size={16}
+                  className="text-muted-foreground"
+                />
               </button>
             ) : null;
           })}
@@ -366,7 +336,7 @@ export function HomePage({ onOpenBible, onNavigate, onOpenNote }: Props) {
           action="Ver todas las libretas →"
           onAction={() => onNavigate("notes")}
         >
-          <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
             {notes.map((note) => (
               <Card
                 key={note.id}
@@ -399,7 +369,7 @@ export function HomePage({ onOpenBible, onNavigate, onOpenNote }: Props) {
           action="Ver todos →"
           onAction={() => onNavigate("profile")}
         >
-          <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
             {favorites.map((item) => (
               <Card
                 key={item.id}
@@ -435,7 +405,7 @@ export function HomePage({ onOpenBible, onNavigate, onOpenNote }: Props) {
           action="Ver todos →"
           onAction={() => onNavigate("highlights")}
         >
-          <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
             {highlights.map((item) => (
               <Card
                 key={item.id}
@@ -469,7 +439,6 @@ export function HomePage({ onOpenBible, onNavigate, onOpenNote }: Props) {
 
       {/* 6. ANNOUNCEMENTS & EVENTS */}
       <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-
         {announcements.length ? (
           <HomeSection title="Anuncios oficiales">
             <div className="space-y-3">
@@ -567,13 +536,17 @@ export function HomePage({ onOpenBible, onNavigate, onOpenNote }: Props) {
                     <div className="flex items-center gap-3">
                       <Icon name={entry.icon} size={18} />
                       <div>
-                        <b className="text-xs text-foreground block">{entry.title}</b>
+                        <b className="text-xs text-foreground block">
+                          {entry.title}
+                        </b>
                         <span className="text-[11px] text-muted-foreground">
                           {entry.description}
                         </span>
                       </div>
                     </div>
-                    <span className="text-xs font-bold">{active ? "✓" : "+"}</span>
+                    <span className="text-xs font-bold">
+                      {active ? "✓" : "+"}
+                    </span>
                   </button>
                 );
               })}
@@ -620,7 +593,10 @@ function HomeSection({
 }
 
 function plain(html: string) {
-  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  return html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function highlightColor(color?: string) {

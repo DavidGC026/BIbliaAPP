@@ -1,7 +1,7 @@
+import * as repo from "@/lib/repo";
 import { useCallback, useEffect, useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { ReferencesRainbowMap } from "@/components/ReferencesRainbowMap";
-import * as api from "@/lib/api";
 import { DEFAULT_BIBLE_ID } from "@/lib/config";
 import type { BibleVersion, Book, CrossReference } from "@/lib/types";
 
@@ -26,8 +26,8 @@ export function ReferencesExplorer({ onOpenReference }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api
-      .listBibles()
+    repo
+      .repoListBibles()
       .then(({ bibles: list, defaultBibleId }) => {
         setBibles(list);
         if (!list.some((bible) => bible.bibleId === bibleId))
@@ -38,8 +38,8 @@ export function ReferencesExplorer({ onOpenReference }: Props) {
 
   useEffect(() => {
     if (!bibleId) return;
-    api
-      .listBooks(bibleId)
+    repo
+      .repoListBooks(bibleId)
       .then(({ books: list }) => {
         setBooks(list);
         if (!list.some((b) => b.bookId === bookId))
@@ -56,8 +56,8 @@ export function ReferencesExplorer({ onOpenReference }: Props) {
     setError(null);
     try {
       const [{ references }, { verses }] = await Promise.all([
-        api.getCrossReferences(bibleId, bookId, ch, vs),
-        api.getVerses(bibleId, bookId, ch),
+        repo.repoGetCrossReferences(bibleId, bookId, ch, vs),
+        repo.repoGetVerses(bibleId, bookId, ch).catch(() => ({ verses: [] })),
       ]);
       setRefs(references);
       setSourceText(verses.find((v) => v.verse === vs)?.text ?? null);

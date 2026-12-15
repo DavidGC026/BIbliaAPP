@@ -1,3 +1,7 @@
+import { getLastPassage } from "@/lib/preferences";
+import { repoGetStudyChapter } from "@/lib/studyRepository";
+import { useChapterVerses } from "@/hooks/useChapterVerses";
+import { useChapterStudy } from "@/hooks/useChapterStudy";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -5,7 +9,6 @@ import { OfflineBanner } from "@/components/OfflineBanner";
 import { VerseImageCreatorModal } from "@/components/VerseImageCreatorModal";
 import { CrossReferencesModal } from "@/components/CrossReferencesModal";
 import { useAuth } from "@/context/AuthContext";
-import * as api from "@/lib/api";
 import { DEFAULT_BIBLE_ID } from "@/lib/config";
 import {
   getReaderPreferences,
@@ -33,14 +36,18 @@ import { ReaderSettings } from "./bible-reader/reader-settings";
 import { BibleAudioPlayer } from "./bible-reader/audio-player";
 import { VerseText } from "./bible-reader/verse-text";
 import { InterlinearSuperscription } from "./bible-reader/interlinear-panel";
-import { StudyPanel } from "./bible-reader/study-panel";
+import { StudyPanel, type StudyTab } from "./bible-reader/study-panel";
 import { VerseCompareModal } from "./bible-reader/verse-compare-modal";
 
 type Props = {
   target?: BibleTarget;
 };
+const EMPTY_COMMENTARIES: VerseCommentaryEntry[] = [];
 
 export function BibleReader({ target }: Props) {
+  const [initialTarget] = useState<BibleTarget | undefined>(
+    () => target ?? getLastPassage() ?? undefined,
+  );
   const { user } = useAuth();
   const canAnnotate = user != null;
 
@@ -49,46 +56,87 @@ export function BibleReader({ target }: Props) {
   // --------------------------------------------------------------------------
   const [bibles, setBibles] = useState<BibleVersion[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
-  const [bibleId, setBibleId] = useState<number>(target?.bibleId ?? DEFAULT_BIBLE_ID);
-  const [bookId, setBookId] = useState<number | null>(target?.bookId ?? null);
-  const [chapter, setChapter] = useState<number>(target?.chapter ?? 1);
+  const [bibleId, setBibleId] = useState<number>(
+    initialTarget?.bibleId ?? DEFAULT_BIBLE_ID,
+  );
+  const [bookId, setBookId] = useState<number | null>(
+    initialTarget?.bookId ?? null,
+  );
+  const [chapter, setChapter] = useState<number>(initialTarget?.chapter ?? 1);
 
-  const [verses, setVerses] = useState<Verse[]>([]);
   const [highlights, setHighlights] = useState<VerseHighlight[]>([]);
   const [noteLinks, setNoteLinks] = useState<VerseNoteLink[]>([]);
-  const [commentaries, setCommentaries] = useState<VerseCommentaryEntry[]>([]);
-  const [interlinearWords, setInterlinearWords] = useState<InterlinearWordView[]>([]);
+  const [interlinearWords, setInterlinearWords] = useState<
+    InterlinearWordView[]
+  >([]);
 
   const [loading, setLoading] = useState(true);
-  const [loadingChapter, setLoadingChapter] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const {
+    verses,
+    loading: loadingChapter,
+    error: chapterError,
+    reload: reloadChapter,
+  } = useChapterVerses(bibleId, bookId, chapter, !loading);
 
   // Selecciones y navegación
   const [selectedVerses, setSelectedVerses] = useState<number[]>([]);
   const [currentVerse, setCurrentVerse] = useState<number>(1);
   const lastSelectedRef = useRef<number | null>(null);
+  const pendingVerse = useRef<{
+    bibleId?: number;
+    bookId: number;
+    chapter: number;
+    verse: number;
+    select: boolean;
+  } | null>(null);
 
   // Paneles y herramientas
-  const [preferences, setPreferences] = useState<ReaderPreferences>(getReaderPreferences);
+  const [preferences, setPreferences] =
+    useState<ReaderPreferences>(getReaderPreferences);
   const [showSettings, setShowSettings] = useState(false);
   const [showAudioPlayer, setShowAudioPlayer] = useState(false);
-  const [audioMode, setAudioMode] = useState<"chapter" | "selection">("chapter");
-  const [speakingVerseNumber, setSpeakingVerseNumber] = useState<number | null>(null);
+  const [audioMode, setAudioMode] = useState<"chapter" | "selection">(
+    "chapter",
+  );
+  const [speakingVerseNumber, setSpeakingVerseNumber] = useState<number | null>(
+    null,
+  );
 
   // Modales
   const [refsModalOpen, setRefsModalOpen] = useState(false);
-  const [selectedVerseForRefs, setSelectedVerseForRefs] = useState<Verse | null>(null);
+  const [selectedVerseForRefs, setSelectedVerseForRefs] =
+    useState<Verse | null>(null);
   const [imageCreatorOpen, setImageCreatorOpen] = useState(false);
 
   // Panel de estudio lateral dividido (Split View) — Activo por defecto en escritorio
   const [showStudyPanel, setShowStudyPanel] = useState(true);
-
+  const [studyTab, setStudyTab] = useState<StudyTab>("notes");
+  const commentaryStudy = useChapterStudy(
+    "commentaries",
+    { bibleId, bookId: bookId ?? 0, chapter },
+    !loading &&
+      bookId != null &&
+      (preferences.showCommentaries ||
+        (showStudyPanel && studyTab === "commentaries")),
+  );
+  const commentaries = commentaryStudy.result?.content ?? EMPTY_COMMENTARIES;
 
   // Modo Paralelo de lectura (2 Versiones lado a lado sincronizadas)
   const [isParallel, setIsParallel] = useState(false);
-  const [parallelBibleId, setParallelBibleId] = useState<number>(DEFAULT_BIBLE_ID);
-  const [parallelVerses, setParallelVerses] = useState<Verse[]>([]);
-  const [loadingParallel, setLoadingParallel] = useState(false);
+  const [parallelBibleId, setParallelBibleId] =
+    useState<number>(DEFAULT_BIBLE_ID);
+  const {
+    verses: parallelVerses,
+    loading: loadingParallel,
+    error: parallelError,
+    reload: reloadParallel,
+  } = useChapterVerses(
+    parallelBibleId,
+    bookId,
+    chapter,
+    !loading && isParallel,
+  );
 
   // Modal de comparación de versículo en todas las versiones
   const [compareModalOpen, setCompareModalOpen] = useState(false);
@@ -98,15 +146,14 @@ export function BibleReader({ target }: Props) {
   // MEMOS Y DATOS DERIVADOS
   // --------------------------------------------------------------------------
   const selectedBook = useMemo(
-    () => books.find((b) => b.bookId === bookId) ?? books[0] ?? null,
+    () => books.find((b) => b.bookId === bookId) ?? null,
     [books, bookId],
   );
 
   const currentBible = useMemo(
-    () => bibles.find((b) => b.bibleId === bibleId) ?? bibles[0] ?? null,
+    () => bibles.find((b) => b.bibleId === bibleId) ?? null,
     [bibles, bibleId],
   );
-
 
   const interlinearMismatch =
     bookId != null &&
@@ -121,6 +168,22 @@ export function BibleReader({ target }: Props) {
   );
 
   const maxChapter = selectedBook?.chapters ?? 1;
+
+  const comparisonRows = useMemo(() => {
+    const primary = new Map(
+      verses.map((verse) => [Number(verse.verse), verse]),
+    );
+    const secondary = new Map(
+      parallelVerses.map((verse) => [Number(verse.verse), verse]),
+    );
+    return [...new Set([...primary.keys(), ...secondary.keys()])]
+      .sort((a, b) => a - b)
+      .map((number) => ({
+        number,
+        primary: primary.get(number),
+        secondary: secondary.get(number),
+      }));
+  }, [verses, parallelVerses]);
 
   const highlightMap = useMemo(() => {
     const map = new Map<number, string>();
@@ -153,7 +216,8 @@ export function BibleReader({ target }: Props) {
 
   const interlinearByVerse = useMemo(() => {
     const map = new Map<number, InterlinearWordView[]>();
-    if (!preferences.showInterlinear || interlinearWords.length === 0) return map;
+    if (!preferences.showInterlinear || interlinearWords.length === 0)
+      return map;
     for (const word of interlinearWords) {
       const list = map.get(word.verse) ?? [];
       list.push(word);
@@ -184,7 +248,19 @@ export function BibleReader({ target }: Props) {
   const clearSelection = useCallback(() => {
     setSelectedVerses([]);
     lastSelectedRef.current = null;
+    pendingVerse.current = null;
   }, []);
+
+  const rememberReadingPosition = (nextBibleId = bibleId) => {
+    if (bookId == null) return;
+    pendingVerse.current = {
+      bibleId: nextBibleId,
+      bookId,
+      chapter,
+      verse: selectedVerses[0] ?? currentVerse,
+      select: false,
+    };
+  };
 
   const updatePreferences = (next: ReaderPreferences) => {
     setPreferences(next);
@@ -204,16 +280,18 @@ export function BibleReader({ target }: Props) {
 
         setBibles(bibleList);
 
-        const initialBible = target?.bibleId ?? bibleId;
+        const initialBible = initialTarget?.bibleId ?? bibleId;
         const validBible =
-          bibleList.find((b: BibleVersion) => b.bibleId === initialBible)?.bibleId ??
+          bibleList.find((b: BibleVersion) => b.bibleId === initialBible)
+            ?.bibleId ??
           bibleList[0]?.bibleId ??
           DEFAULT_BIBLE_ID;
         setBibleId(validBible);
 
         // Inicializar versión secundaria para paralelo (segunda de la lista si hay)
         const secondBible =
-          bibleList.find((b: BibleVersion) => b.bibleId !== validBible)?.bibleId ?? validBible;
+          bibleList.find((b: BibleVersion) => b.bibleId !== validBible)
+            ?.bibleId ?? validBible;
         setParallelBibleId(secondBible);
 
         const { books: bookList } = await repo.repoListBooks(validBible);
@@ -221,10 +299,11 @@ export function BibleReader({ target }: Props) {
         setBooks(bookList);
 
         const initialBook =
-          target?.bookId ?? (bookList.length > 0 ? bookList[0].bookId : 1);
+          initialTarget?.bookId ??
+          (bookList.length > 0 ? bookList[0].bookId : 1);
         setBookId(initialBook);
 
-        const initialChapter = target?.chapter ?? 1;
+        const initialChapter = initialTarget?.chapter ?? 1;
         setChapter(initialChapter);
       } catch (e) {
         if (!mounted) return;
@@ -258,6 +337,16 @@ export function BibleReader({ target }: Props) {
   // Control de target externo
   useEffect(() => {
     if (!target) return;
+    clearSelection();
+    pendingVerse.current = target.verse
+      ? {
+          bibleId: target.bibleId,
+          bookId: target.bookId,
+          chapter: target.chapter,
+          verse: target.verse,
+          select: true,
+        }
+      : null;
     if (target.bibleId && target.bibleId !== bibleId) {
       setBibleId(target.bibleId);
     }
@@ -267,74 +356,87 @@ export function BibleReader({ target }: Props) {
     if (target.chapter && target.chapter !== chapter) {
       setChapter(target.chapter);
     }
-    clearSelection();
   }, [target]);
 
-
-  // --------------------------------------------------------------------------
-  // CARGA DE CAPÍTULO (Versículos, Subrayados, Notas, Comentarios)
-  // --------------------------------------------------------------------------
-  const loadChapter = useCallback(async () => {
-    if (bookId == null) return;
-    setLoadingChapter(true);
-    setError(null);
-    try {
-      const [vResult, hResult, notesResult] = await Promise.all([
-        repo.repoGetVerses(bibleId, bookId, chapter),
-        canAnnotate
-          ? repo.repoGetHighlights(bookId, chapter, bibleId)
-          : Promise.resolve({ highlights: [] }),
-        canAnnotate
-          ? repo.repoGetChapterNotes(bookId, chapter)
-          : Promise.resolve({ links: [] }),
-      ]);
-      setVerses(vResult.verses || []);
-
-      setHighlights(hResult.highlights || []);
-      setNoteLinks(notesResult.links || []);
-      setCurrentVerse(1);
-
-      if (selectedBook && currentBible) {
-        saveLastPassage({
-          bibleId,
-          bibleAbbr: currentBible.abbr,
-          bookId,
-          bookName: selectedBook.bookName,
-          chapter,
-        });
-      }
-
-      // Cargar comentarios si están activos
-      if (preferences.showCommentaries) {
-        api
-          .getCommentaries({ book: bookId, chapter, bible: bibleId })
-          .then((res) => setCommentaries(res.commentaries || []))
-          .catch(() => setCommentaries([]));
-      } else {
-        setCommentaries([]);
-      }
-    } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Error al cargar el capítulo",
-      );
-    } finally {
-      setLoadingChapter(false);
-    }
+  useEffect(() => {
+    const pending = pendingVerse.current;
+    if (
+      !pending ||
+      loadingChapter ||
+      loading ||
+      (isParallel && loadingParallel) ||
+      (pending.bibleId != null && bibleId !== pending.bibleId) ||
+      bookId !== pending.bookId ||
+      chapter !== pending.chapter
+    )
+      return;
+    const verse = pending.verse;
+    if (!verses.some((item) => Number(item.verse) === verse)) return;
+    const frame = requestAnimationFrame(() => {
+      const element = document.getElementById(`verse-${verse}`);
+      if (!element) return;
+      element.scrollIntoView({ block: "center", behavior: "instant" });
+      if (pending.select) setSelectedVerses([verse]);
+      setCurrentVerse(verse);
+      pendingVerse.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
   }, [
+    target,
+    verses,
+    loading,
+    loadingChapter,
     bookId,
     chapter,
     bibleId,
-    canAnnotate,
-    selectedBook,
-    currentBible,
-    preferences.showCommentaries,
+    isParallel,
+    loadingParallel,
   ]);
 
   useEffect(() => {
-    if (bookId != null && !loading) {
-      loadChapter();
-    }
-  }, [bookId, chapter, bibleId, preferences.showCommentaries, loadChapter, loading]);
+    if (parallelBibleId !== bibleId) return;
+    const other = bibles.find((bible) => bible.bibleId !== bibleId);
+    if (other) setParallelBibleId(other.bibleId);
+  }, [bibles, bibleId, parallelBibleId]);
+
+  // --------------------------------------------------------------------------
+  // ANOTACIONES: independientes del texto y vinculadas al capítulo actual.
+  // --------------------------------------------------------------------------
+  useEffect(() => {
+    setHighlights([]);
+    setNoteLinks([]);
+    setCurrentVerse(1);
+    setError(null);
+    if (bookId == null || loading || !canAnnotate) return;
+    let active = true;
+    repo
+      .repoGetHighlights(bookId, chapter, bibleId)
+      .then(({ highlights: items }) => {
+        if (active) setHighlights(items);
+      })
+      .catch(() => {});
+    repo
+      .repoGetChapterNotes(bookId, chapter)
+      .then(({ links }) => {
+        if (active) setNoteLinks(links);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [bookId, chapter, bibleId, canAnnotate, loading]);
+
+  useEffect(() => {
+    if (bookId == null || !verses.length || !selectedBook || !currentBible)
+      return;
+    saveLastPassage({
+      bibleId,
+      bibleAbbr: currentBible.abbr,
+      bookId,
+      bookName: selectedBook.bookName,
+      chapter,
+    });
+  }, [bibleId, bookId, chapter, verses, selectedBook, currentBible]);
 
   useEffect(() => {
     if (
@@ -347,10 +449,10 @@ export function BibleReader({ target }: Props) {
       return;
     }
     let mounted = true;
-    api
-      .getInterlinear({ book: bookId, chapter })
+    setInterlinearWords([]);
+    repoGetStudyChapter("interlinear", { bookId, chapter, bibleId })
       .then((res) => {
-        if (mounted) setInterlinearWords(res.words || []);
+        if (mounted) setInterlinearWords(res.content || []);
       })
       .catch(() => {
         if (mounted) setInterlinearWords([]);
@@ -361,24 +463,11 @@ export function BibleReader({ target }: Props) {
   }, [
     bookId,
     chapter,
+    bibleId,
     preferences.showInterlinear,
     preferences.interlinearLanguage,
     currentBible?.hasInterlinear,
   ]);
-
-  // Carga de versículos paralelos cuando el modo paralelo está activo
-  useEffect(() => {
-    if (!isParallel || bookId == null || parallelBibleId === bibleId) {
-      setParallelVerses([]);
-      return;
-    }
-    setLoadingParallel(true);
-    repo
-      .repoGetVerses(parallelBibleId, bookId, chapter)
-      .then((res) => setParallelVerses(res.verses || []))
-      .catch(() => setParallelVerses([]))
-      .finally(() => setLoadingParallel(false));
-  }, [isParallel, bookId, chapter, parallelBibleId, bibleId]);
 
   // Scroll-Spy: Seguimiento de versículo en pantalla
   useEffect(() => {
@@ -408,27 +497,30 @@ export function BibleReader({ target }: Props) {
     });
 
     return () => observer.disconnect();
-  }, [verses, preferences.layout, isParallel]);
+  }, [verses, preferences.layout, isParallel, parallelVerses, loadingParallel]);
 
   // --------------------------------------------------------------------------
   // ACCIONES Y MANEJADORES
   // --------------------------------------------------------------------------
-  const toggleVerseSelection = useCallback((verseNum: number, shiftKey: boolean) => {
-    setSelectedVerses((prev) => {
-      if (shiftKey && lastSelectedRef.current != null) {
-        const from = Math.min(lastSelectedRef.current, verseNum);
-        const to = Math.max(lastSelectedRef.current, verseNum);
-        const range: number[] = [];
-        for (let i = from; i <= to; i++) range.push(i);
-        return Array.from(new Set([...prev, ...range])).sort((a, b) => a - b);
-      }
-      lastSelectedRef.current = verseNum;
-      if (prev.includes(verseNum)) {
-        return prev.filter((v) => v !== verseNum);
-      }
-      return [...prev, verseNum].sort((a, b) => a - b);
-    });
-  }, []);
+  const toggleVerseSelection = useCallback(
+    (verseNum: number, shiftKey: boolean) => {
+      setSelectedVerses((prev) => {
+        if (shiftKey && lastSelectedRef.current != null) {
+          const from = Math.min(lastSelectedRef.current, verseNum);
+          const to = Math.max(lastSelectedRef.current, verseNum);
+          const range: number[] = [];
+          for (let i = from; i <= to; i++) range.push(i);
+          return Array.from(new Set([...prev, ...range])).sort((a, b) => a - b);
+        }
+        lastSelectedRef.current = verseNum;
+        if (prev.includes(verseNum)) {
+          return prev.filter((v) => v !== verseNum);
+        }
+        return [...prev, verseNum].sort((a, b) => a - b);
+      });
+    },
+    [],
+  );
 
   const handleHighlightSelection = async (color: string | null) => {
     if (!canAnnotate || selectedVerses.length === 0 || bookId == null) return;
@@ -480,17 +572,24 @@ export function BibleReader({ target }: Props) {
     });
 
     if (navigator.share) {
-      await navigator.share({
-        title: selectionLabel(selectedBook.bookName, chapter, selectedVerses),
-        text: shareText,
-      }).catch(() => {});
+      await navigator
+        .share({
+          title: selectionLabel(selectedBook.bookName, chapter, selectedVerses),
+          text: shareText,
+        })
+        .catch(() => {});
     } else {
       await navigator.clipboard.writeText(shareText);
     }
   };
 
   const handleFavoriteSelection = async () => {
-    if (!canAnnotate || selectedVerses.length === 0 || bookId == null || !selectedBook)
+    if (
+      !canAnnotate ||
+      selectedVerses.length === 0 ||
+      bookId == null ||
+      !selectedBook
+    )
       return;
     try {
       for (const vNum of selectedVerses) {
@@ -583,6 +682,8 @@ export function BibleReader({ target }: Props) {
               selectedBibleId={bibleId}
               onBibleChange={(bId) => {
                 clearSelection();
+                rememberReadingPosition(bId);
+                if (bId === parallelBibleId) setParallelBibleId(bibleId);
                 setBibleId(bId);
               }}
               books={books}
@@ -600,7 +701,6 @@ export function BibleReader({ target }: Props) {
               }}
             />
 
-
             {/* Selector de 2ª versión para Modo Paralelo */}
             {isParallel && (
               <div className="flex items-center gap-1.5 animate-fade-in border-l border-border/60 pl-2">
@@ -609,14 +709,20 @@ export function BibleReader({ target }: Props) {
                 </span>
                 <select
                   value={parallelBibleId}
-                  onChange={(e) => setParallelBibleId(Number(e.target.value))}
+                  onChange={(e) => {
+                    rememberReadingPosition();
+                    setParallelBibleId(Number(e.target.value));
+                  }}
+                  title="Versión para comparar"
                   className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-foreground"
                 >
-                  {bibles.map((b) => (
-                    <option key={b.bibleId} value={b.bibleId}>
-                      {b.abbr} — {b.name}
-                    </option>
-                  ))}
+                  {bibles
+                    .filter((b) => b.bibleId !== bibleId)
+                    .map((b) => (
+                      <option key={b.bibleId} value={b.bibleId}>
+                        {b.abbr} — {b.name}
+                      </option>
+                    ))}
                 </select>
               </div>
             )}
@@ -635,9 +741,14 @@ export function BibleReader({ target }: Props) {
             <Button
               variant={isParallel ? "primary" : "outline"}
               size="sm"
-              onClick={() => setIsParallel((v) => !v)}
+              onClick={() => {
+                rememberReadingPosition();
+                setIsParallel((v) => !v);
+              }}
               className="h-9 gap-1.5 px-3 text-xs"
               title="Comparar 2 versiones bíblicas lado a lado"
+              aria-pressed={isParallel}
+              disabled={bibles.length < 2}
             >
               <Icon name="compare" size={15} />
               <span className="hidden sm:inline">
@@ -719,11 +830,47 @@ export function BibleReader({ target }: Props) {
         )}
       </div>
 
-      {error && (
-        <div className="w-full rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
-          {error}
+      {(chapterError || error) && (
+        <div
+          role="alert"
+          className="w-full rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
+        >
+          {chapterError || error}
+          {chapterError && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="ml-3"
+              onClick={reloadChapter}
+            >
+              Reintentar
+            </Button>
+          )}
         </div>
       )}
+
+      {preferences.showCommentaries &&
+        !(showStudyPanel && studyTab === "commentaries") &&
+        (commentaryStudy.error ? (
+          <div
+            role="alert"
+            className="rounded-xl border border-destructive/30 p-4 text-sm text-destructive"
+          >
+            {commentaryStudy.error}
+            <Button
+              variant="outline"
+              size="sm"
+              className="ml-3"
+              onClick={commentaryStudy.retry}
+            >
+              Reintentar comentarios
+            </Button>
+          </div>
+        ) : commentaryStudy.loading ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Cargando comentarios…
+          </p>
+        ) : null)}
 
       {/* Editorial Chapter Header (versalitas, large display numeral, fleurón ❦) */}
       {selectedBook && !loadingChapter && verses.length > 0 && (
@@ -756,6 +903,13 @@ export function BibleReader({ target }: Props) {
         </div>
       )}
 
+      {!loadingChapter && !chapterError && verses.length === 0 && (
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          Este capítulo no está disponible en{" "}
+          {currentBible?.abbr ?? "la versión elegida"}.
+        </p>
+      )}
+
       {/* ========================================================================= */}
       {/* CUERPO PRINCIPAL DEL LECTOR: Dividido (Split Study) o Simple */}
       {/* ========================================================================= */}
@@ -764,7 +918,9 @@ export function BibleReader({ target }: Props) {
           {/* COLUMNA DE LECTURA BÍBLICA */}
           <div
             className={`flex-1 min-w-0 w-full transition-all ${
-              showStudyPanel ? "lg:max-w-[calc(100%-400px)] xl:max-w-[calc(100%-460px)]" : "max-w-4xl mx-auto"
+              showStudyPanel
+                ? "lg:max-w-[calc(100%-400px)] xl:max-w-[calc(100%-460px)]"
+                : "max-w-4xl mx-auto"
             }`}
           >
             {/* MODO PARALELO: 2 Versiones lado a lado sincronizadas */}
@@ -781,63 +937,83 @@ export function BibleReader({ target }: Props) {
                 }
               >
                 <div className="grid grid-cols-2 gap-6 border-b border-border/60 pb-3 text-xs font-bold text-primary uppercase tracking-wider">
-                  <div>{currentBible?.abbr ?? "Versión 1"} ({currentBible?.name})</div>
-                  <div>{parallelBible?.abbr ?? "Versión 2"} ({parallelBible?.name})</div>
+                  <div>
+                    {currentBible?.abbr ?? "Versión 1"} ({currentBible?.name})
+                  </div>
+                  <div>
+                    {parallelBible?.abbr ?? "Versión 2"} ({parallelBible?.name})
+                  </div>
                 </div>
 
                 {loadingParallel ? (
                   <div className="py-8 text-center text-sm text-muted-foreground animate-pulse">
                     Cargando traducción paralela…
                   </div>
+                ) : parallelError ? (
+                  <div role="alert" className="py-4 text-sm text-destructive">
+                    {parallelError}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="ml-3"
+                      onClick={reloadParallel}
+                    >
+                      Reintentar comparación
+                    </Button>
+                  </div>
                 ) : (
                   <div className="space-y-1 divide-y divide-border/40">
-                    {verses.map((v1) => {
-                      const vNum = Number(v1.verse);
-                      const v2 = parallelVerses.find(
-                        (p) => Number(p.verse) === vNum,
-                      );
-                      const isSelected = selectedVerses.includes(vNum);
+                    {comparisonRows.map(
+                      ({ number: vNum, primary: v1, secondary: v2 }) => {
+                        const isSelected = selectedVerses.includes(vNum);
 
-                      return (
-                        <div
-                          key={v1.id}
-                          id={`verse-${vNum}`}
-                          data-verse={vNum}
-                          onClick={() => toggleVerseSelection(vNum, false)}
-                          className={`grid grid-cols-2 gap-6 p-3 rounded-xl transition-colors cursor-pointer ${
-                            isSelected
-                              ? "bg-primary/10 ring-1 ring-primary"
-                              : "hover:bg-accent/40"
-                          }`}
-                          style={{
-                            fontSize: `${preferences.fontSize}px`,
-                            lineHeight: readerLineHeight,
-                          }}
-                        >
-                          <div className="leading-relaxed">
-                            <span className="font-bold text-primary text-xs mr-2 select-none">
-                              {vNum}
-                            </span>
-                            <span className="font-serif text-foreground">
-                              {v1.text}
-                            </span>
-                          </div>
+                        return (
+                          <div
+                            key={vNum}
+                            id={`verse-${vNum}`}
+                            data-verse={vNum}
+                            onClick={() => {
+                              if (v1) toggleVerseSelection(vNum, false);
+                            }}
+                            className={`grid grid-cols-2 gap-6 p-3 rounded-xl transition-colors ${v1 ? "cursor-pointer" : ""} ${
+                              isSelected
+                                ? "bg-primary/10 ring-1 ring-primary"
+                                : "hover:bg-accent/40"
+                            }`}
+                            style={{
+                              fontSize: `${preferences.fontSize}px`,
+                              lineHeight: readerLineHeight,
+                            }}
+                          >
+                            <div className="leading-relaxed">
+                              <span className="font-bold text-primary text-xs mr-2 select-none">
+                                {vNum}
+                              </span>
+                              <span className="font-serif text-foreground">
+                                {v1?.text ?? (
+                                  <span className="text-muted-foreground italic">
+                                    No disponible
+                                  </span>
+                                )}
+                              </span>
+                            </div>
 
-                          <div className="leading-relaxed border-l border-border/40 pl-4">
-                            <span className="font-bold text-primary/70 text-xs mr-2 select-none">
-                              {vNum}
-                            </span>
-                            <span className="font-serif text-foreground/90">
-                              {v2?.text ?? (
-                                <span className="text-muted-foreground italic">
-                                  No disponible
-                                </span>
-                              )}
-                            </span>
+                            <div className="leading-relaxed border-l border-border/40 pl-4">
+                              <span className="font-bold text-primary/70 text-xs mr-2 select-none">
+                                {vNum}
+                              </span>
+                              <span className="font-serif text-foreground/90">
+                                {v2?.text ?? (
+                                  <span className="text-muted-foreground italic">
+                                    No disponible
+                                  </span>
+                                )}
+                              </span>
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      },
+                    )}
                   </div>
                 )}
               </div>
@@ -895,6 +1071,7 @@ export function BibleReader({ target }: Props) {
                       onSetCurrent={setCurrentVerse}
                       onNote={() => {
                         setSelectedVerses([vNum]);
+                        setStudyTab("notes");
                         setShowStudyPanel(true);
                       }}
                       onCrossReferences={() => {
@@ -945,6 +1122,8 @@ export function BibleReader({ target }: Props) {
           {showStudyPanel && selectedBook && (
             <aside className="w-full lg:w-[380px] xl:w-[440px] shrink-0 sticky top-20 h-[calc(100vh-6.5rem)] animate-fade-in">
               <StudyPanel
+                activeTab={studyTab}
+                onTabChange={setStudyTab}
                 bookName={selectedBook.bookName}
                 chapter={chapter}
                 currentVerse={currentVerse}
@@ -952,13 +1131,20 @@ export function BibleReader({ target }: Props) {
                 verses={verses}
                 noteLinks={noteLinks}
                 commentaries={commentaries}
+                commentariesLoading={commentaryStudy.loading}
+                commentariesError={commentaryStudy.error}
+                commentariesOfflineAvailable={
+                  commentaryStudy.result?.offlineAvailable ?? false
+                }
+                onRetryCommentaries={commentaryStudy.retry}
                 canAnnotate={canAnnotate}
                 onSaveNote={handleSaveVerseNote}
                 onDeleteNote={handleDeleteVerseNote}
                 onSelectVerse={(vNum) => {
                   setSelectedVerses([vNum]);
                   const el = document.getElementById(`verse-${vNum}`);
-                  if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+                  if (el)
+                    el.scrollIntoView({ behavior: "smooth", block: "center" });
                 }}
                 onClose={() => setShowStudyPanel(false)}
               />
@@ -979,7 +1165,10 @@ export function BibleReader({ target }: Props) {
           onCopy={handleCopySelection}
           onShare={handleShareSelection}
           onFavorite={handleFavoriteSelection}
-          onAddNote={() => setShowStudyPanel(true)}
+          onAddNote={() => {
+            setStudyTab("notes");
+            setShowStudyPanel(true);
+          }}
           onCompare={() => handleOpenCompareModal(selectedVerses[0])}
           onOpenImageCreator={() => setImageCreatorOpen(true)}
           onCrossReferences={() => {
@@ -1014,7 +1203,8 @@ export function BibleReader({ target }: Props) {
             setSpeakingVerseNumber(vNum);
             if (vNum) {
               const el = document.getElementById(`verse-${vNum}`);
-              if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+              if (el)
+                el.scrollIntoView({ behavior: "smooth", block: "center" });
             }
           }}
           onClose={() => {
@@ -1075,7 +1265,11 @@ export function BibleReader({ target }: Props) {
 // --------------------------------------------------------------------------
 // HELPERS AUXILIARES
 // --------------------------------------------------------------------------
-function selectionLabel(bookName: string, chapter: number, verses: number[]): string {
+function selectionLabel(
+  bookName: string,
+  chapter: number,
+  verses: number[],
+): string {
   if (verses.length === 0) return `${bookName} ${chapter}`;
   if (verses.length === 1) return `${bookName} ${chapter}:${verses[0]}`;
   const sorted = [...verses].sort((a, b) => a - b);
@@ -1128,11 +1322,29 @@ function buildImageCreatorData({
 function getReaderPalette(theme?: string) {
   switch (theme) {
     case "light":
-      return { background: "#FAF8F5", text: "#1F2937", muted: "#6B7280", accent: "#92700C", border: "#E5E7EB" };
+      return {
+        background: "#FAF8F5",
+        text: "#1F2937",
+        muted: "#6B7280",
+        accent: "#92700C",
+        border: "#E5E7EB",
+      };
     case "sepia":
-      return { background: "#F4ECD8", text: "#433422", muted: "#8A5A2B", accent: "#8A5A2B", border: "#DCCBA4" };
+      return {
+        background: "#F4ECD8",
+        text: "#433422",
+        muted: "#8A5A2B",
+        accent: "#8A5A2B",
+        border: "#DCCBA4",
+      };
     case "dark":
-      return { background: "#1C1917", text: "#F5F5F4", muted: "#A8A29E", accent: "#E8B84A", border: "#292524" };
+      return {
+        background: "#1C1917",
+        text: "#F5F5F4",
+        muted: "#A8A29E",
+        accent: "#E8B84A",
+        border: "#292524",
+      };
     default:
       return null;
   }

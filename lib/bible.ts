@@ -446,16 +446,8 @@ async function _ensureDbTables(): Promise<void> {
     await pool.query(`ALTER TABLE feed_posts ADD COLUMN is_announcement TINYINT(1) DEFAULT 0`)
   } catch (_) {}
 
-  // Insert a default admin user if no users exist
-  const [users] = await pool.query<RowDataPacket[]>("SELECT id FROM users LIMIT 1")
-  if (users.length === 0) {
-    // default password is 'admin123'
-    const defaultHash = "ddc71a16e2270a159e92928b0e31c1c6e31433c07cd4701e3d4dc42591ddae22" 
-    await pool.query(
-      `INSERT INTO users (name, email, password, role) VALUES ('Admin', 'admin@biblia.com', ?, 'admin')`,
-      [defaultHash]
-    )
-  }
+  // Crear tablas no debe crear cuentas con credenciales predecibles.
+  // El primer administrador se asigna explícitamente después de registrar su cuenta.
 }
 
 export async function listBibles(): Promise<BibleVersion[]> {
@@ -721,33 +713,20 @@ export async function getNotebookNote(id: number, userId?: number): Promise<any 
 
 export async function updateNotebookNote(
   id: number,
-  title: string,
-  content: string,
+  title: string | undefined,
+  content: string | undefined,
   tags?: string,
   notebookId?: number,
 ): Promise<void> {
   await ensureDbTables()
-  if (tags !== undefined && notebookId !== undefined) {
-    await getPool().query(
-      `UPDATE bible_notebook_notes SET title = ?, content = ?, tags = ?, notebook_id = ? WHERE id = ?`,
-      [title, content, tags, notebookId, id]
-    )
-  } else if (tags !== undefined) {
-    await getPool().query(
-      `UPDATE bible_notebook_notes SET title = ?, content = ?, tags = ? WHERE id = ?`,
-      [title, content, tags, id]
-    )
-  } else if (notebookId !== undefined) {
-    await getPool().query(
-      `UPDATE bible_notebook_notes SET title = ?, content = ?, notebook_id = ? WHERE id = ?`,
-      [title, content, notebookId, id]
-    )
-  } else {
-    await getPool().query(
-      `UPDATE bible_notebook_notes SET title = ?, content = ? WHERE id = ?`,
-      [title, content, id]
-    )
-  }
+  const fields = Object.entries({ title, content, tags, notebook_id: notebookId })
+    .filter(([, value]) => value !== undefined)
+  if (!fields.length) return
+  // Los nombres provienen de esta lista fija; los valores siempre van parametrizados.
+  await getPool().query(
+    `UPDATE bible_notebook_notes SET ${fields.map(([name]) => `${name} = ?`).join(", ")} WHERE id = ?`,
+    [...fields.map(([, value]) => value), id]
+  )
 }
 
 export async function deleteNotebookNote(id: number): Promise<void> {

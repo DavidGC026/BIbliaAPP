@@ -19,6 +19,15 @@ export type { InterlinearWordView, InterlinearLanguage } from "./types"
 export type { InterlinearWord } from "./tables"
 
 export { parseTagntHead, parseGreekCell, tagntRowToWord, isTagntDataRow } from "./tagnt"
+export {
+  parseTahotHead,
+  hebrewSurface,
+  primaryStrongCode,
+  tahotRowToWord,
+  isTahotDataRow,
+} from "./tahot"
+export { HEBREW_PARTICLES } from "./particles"
+export type { StrongParticle } from "./particles"
 
 export {
   parsePassageRef,

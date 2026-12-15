@@ -8,7 +8,7 @@ globals.Node = dom.window.Node
 globals.Element = dom.window.Element
 globals.HTMLElement = dom.window.HTMLElement
 globals.DocumentFragment = dom.window.DocumentFragment
-globals.navigator = dom.window.navigator
+Object.defineProperty(globalThis, "navigator", { configurable: true, value: dom.window.navigator })
 
 async function main() {
 const { getSchema } = await import("@tiptap/core")

@@ -15,6 +15,7 @@ import { FileText, ChevronLeft, ChevronRight, Search, SlidersHorizontal, Headpho
 import { cn } from "@/lib/utils"
 import { insertHtmlIntoNoteContent } from "@/lib/note-content"
 import { VerseText, type HighlightColor } from "./verse-text"
+import { InterlinearSuperscription } from "./interlinear-panel"
 import type { VerseCommentaryEntry as ChapterCommentary } from "./verse-commentary"
 import type { InterlinearWordView } from "@/lib/interlinear/types"
 import { ReaderToolbar } from "./reader-toolbar"
@@ -25,6 +26,8 @@ import { ReaderSearch } from "./reader-search"
 import {
   DEFAULT_READER_PREFERENCES,
   getReaderPalette,
+  interlinearAppliesToBook,
+  interlinearMismatchHint,
   loadReaderPreferences,
   saveReaderPreferences,
   type ReaderPreferences,
@@ -393,10 +396,21 @@ export function BibleReader({
     return map
   }, [commentariesData])
 
-  const interlinearEnabled = Boolean(currentBible?.hasInterlinear) && readerPreferences.showInterlinear
+  const interlinearMatchesBook =
+    bookId != null && interlinearAppliesToBook(readerPreferences.interlinearLanguage, bookId)
+  const interlinearEnabled =
+    Boolean(currentBible?.hasInterlinear) &&
+    readerPreferences.showInterlinear &&
+    interlinearMatchesBook
+  const interlinearMismatch =
+    Boolean(currentBible?.hasInterlinear) &&
+    readerPreferences.showInterlinear &&
+    bookId != null
+      ? interlinearMismatchHint(readerPreferences.interlinearLanguage, bookId)
+      : null
   const interlinearKey =
     interlinearEnabled && bookId
-      ? `/api/interlinear?book=${bookId}&chapter=${chapter}`
+      ? `/api/interlinear?book=${bookId}&chapter=${chapter}&rev=2`
       : null
   const { data: interlinearData } = useSWR<{ words: InterlinearWordView[] }>(
     interlinearKey,
@@ -412,6 +426,7 @@ export function BibleReader({
     }
     return map
   }, [interlinearData])
+  const superscriptionWords = interlinearByVerse.get(0)
 
   const highlightsKey = !isGuest && bookId && bibleId ? `/api/highlights?book=${bookId}&chapter=${chapter}&bibleId=${bibleId}` : null
   const { data: highlightsData, mutate: mutateHighlights } = useSWR<{ highlights: { verse: number; color: string }[] }>(
@@ -994,6 +1009,11 @@ export function BibleReader({
               <span className="text-xs leading-none">❦</span>
               <span className="h-px w-10 bg-current opacity-40" />
             </div>
+            {interlinearMismatch ? (
+              <p className="mt-3 max-w-[40ch] text-xs leading-relaxed text-muted-foreground">
+                {interlinearMismatch}
+              </p>
+            ) : null}
           </header>
         ) : null}
 
@@ -1007,6 +1027,15 @@ export function BibleReader({
           )}
           style={readerPalette ? { backgroundColor: readerPalette.background, borderColor: readerPalette.border } : undefined}
         >
+          {superscriptionWords && superscriptionWords.length > 0 ? (
+            <InterlinearSuperscription
+              words={superscriptionWords}
+              fontSize={readerPreferences.fontSize}
+              mutedColor={readerPalette?.muted}
+              accentColor={readerPalette?.accent}
+              borderColor={readerPalette?.border}
+            />
+          ) : null}
           {verses.map((v) => (
             <VerseText
               key={v.id}

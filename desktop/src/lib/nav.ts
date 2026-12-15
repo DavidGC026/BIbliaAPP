@@ -14,22 +14,105 @@ export type AppTab =
   | "activity"
   | "highlights"
   | "admin"
-  | "legal";
+  | "legal"
+  | "games"
+  | "prayers"
+  | "friends"
+  | "discipleship"
+  | "downloads"
+  | "public-profile";
 
 export const NAV_ITEMS: {
   id: AppTab;
   label: string;
   icon: IconName;
   section: string;
+  group: "Tu estudio" | "Vida en comunidad";
 }[] = [
-  { id: "home", label: "Inicio", icon: "home", section: "dashboard" },
-  { id: "bible", label: "Biblia", icon: "bible", section: "reading" },
-  { id: "search", label: "Búsqueda", icon: "search", section: "search" },
-  { id: "notes", label: "Notas", icon: "notes", section: "notebook" },
-  { id: "feed", label: "Comunidad", icon: "community", section: "feed" },
-  { id: "groups", label: "Grupos", icon: "groups", section: "groups" },
-  { id: "events", label: "Calendario", icon: "calendar", section: "calendar" },
-  { id: "profile", label: "Perfil", icon: "profile", section: "profile" },
+  {
+    id: "home",
+    label: "Inicio",
+    icon: "home",
+    section: "dashboard",
+    group: "Tu estudio",
+  },
+  {
+    id: "bible",
+    label: "Biblia",
+    icon: "bible",
+    section: "reading",
+    group: "Tu estudio",
+  },
+  {
+    id: "search",
+    label: "Buscar pasajes",
+    icon: "search",
+    section: "search",
+    group: "Tu estudio",
+  },
+  {
+    id: "notes",
+    label: "Mis notas",
+    icon: "notes",
+    section: "notebook",
+    group: "Tu estudio",
+  },
+  {
+    id: "games",
+    label: "Juegos bíblicos",
+    icon: "trophy",
+    section: "games",
+    group: "Tu estudio",
+  },
+  {
+    id: "downloads",
+    label: "Descargas",
+    icon: "download",
+    section: "reading",
+    group: "Tu estudio",
+  },
+  {
+    id: "prayers",
+    label: "Oración",
+    icon: "heart",
+    section: "prayers",
+    group: "Vida en comunidad",
+  },
+  {
+    id: "feed",
+    label: "Comunidad",
+    icon: "community",
+    section: "feed",
+    group: "Vida en comunidad",
+  },
+  {
+    id: "friends",
+    label: "Amigos",
+    icon: "users",
+    section: "feed",
+    group: "Vida en comunidad",
+  },
+  {
+    id: "groups",
+    label: "Grupos",
+    icon: "groups",
+    section: "groups",
+    group: "Vida en comunidad",
+  },
+  {
+    id: "discipleship",
+    label: "Discipulado",
+    icon: "reading-plan",
+    section: "discipleship",
+    group: "Vida en comunidad",
+  },
+  {
+    id: "events",
+    label: "Calendario",
+    icon: "calendar",
+    section: "calendar",
+    group: "Vida en comunidad",
+  },
 ];
 
 export const TAB_SECTIONS: Partial<Record<AppTab, string>> = {
@@ -45,6 +128,12 @@ export const TAB_SECTIONS: Partial<Record<AppTab, string>> = {
   activity: "activity",
   highlights: "highlights",
   admin: "users",
+  games: "games",
+  prayers: "prayers",
+  friends: "feed",
+  "public-profile": "feed",
+  discipleship: "discipleship",
+  downloads: "reading",
 };
 
 export function canOpenTab(
@@ -57,7 +146,13 @@ export function canOpenTab(
     | null
     | undefined,
 ) {
-  if (!COMMUNITY_ENABLED && (tab === "feed" || tab === "groups")) return false;
+  if (
+    !COMMUNITY_ENABLED &&
+    ["feed", "groups", "friends", "public-profile", "discipleship"].includes(
+      tab,
+    )
+  )
+    return false;
   if (tab === "legal" || user?.role === "admin") return true;
   const section = TAB_SECTIONS[tab];
   if (!section) return true;

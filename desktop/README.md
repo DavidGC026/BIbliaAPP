@@ -2,7 +2,7 @@
 
 Cliente de escritorio (**Tauri v2 + React**) para lectura bíblica, comunidad y grupos.
 
-**Versión:** 0.3.4 · **Plataformas:** Arch Linux, Debian/Ubuntu, Windows
+**Versión:** 0.4.1 · **Plataformas:** Arch Linux, Debian/Ubuntu, Windows
 
 ---
 

@@ -1,11 +1,23 @@
 "use client"
 
 import { useEffect, useRef, type ReactNode } from "react"
-import { ArrowLeft, ArrowRight, BookOpen, RotateCcw, Trophy } from "lucide-react"
+import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, CircleHelp, RotateCcw, Trophy } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { PassageReference } from "@/lib/games/content"
+import { normalizeAnswer } from "@/lib/games/engine"
+import { cn } from "@/lib/utils"
 
 export type OpenPassage = (bookId: number, chapter: number, verse?: number, bibleId?: number) => void
+
+export function AnswerChoices({ options, answer, selected, answered, onAnswer }: { options: string[]; answer: string; selected?: string; answered: boolean; onAnswer: (value: string) => void }) {
+  return <div role="group" className="grid gap-3 sm:grid-cols-2" aria-label="Opciones de respuesta">{options.map(option => {
+    const correct = normalizeAnswer(option) === normalizeAnswer(answer)
+    const chosen = option === selected
+    return <button key={option} type="button" disabled={answered} aria-pressed={chosen} onClick={() => onAnswer(option)} className={cn("flex min-h-14 cursor-pointer items-center justify-between gap-2 rounded-xl border px-4 py-3 text-left text-base font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default motion-reduce:transition-none", answered && correct ? "border-emerald-700 bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100" : chosen ? "border-destructive bg-destructive/10" : "border-border bg-background enabled:hover:bg-accent")}>
+      {option}{answered && correct ? <CheckCircle2 className="size-5 shrink-0" aria-label="Respuesta correcta" /> : chosen ? <CircleHelp className="size-5 shrink-0" aria-label="Tu respuesta" /> : null}
+    </button>
+  })}</div>
+}
 
 export function GameHeader({ title, description, onBack, onRestart }: { title: string; description: string; onBack: () => void; onRestart: () => void }) {
   return <header className="space-y-4">

@@ -4,6 +4,62 @@ Registro cronológico de cambios en `desktop/`. Lo más reciente arriba.
 
 ---
 
+## 2026-10-30 — release 0.4.1: sesión, audio y dependencias
+
+- Renovación persistente, cierre inmediato y respuestas de cuentas anteriores descartadas. Los errores temporales conservan la sesión y el acceso offline.
+- Audio compartido con web: cambio correcto a voz local, pausa/reanudación, velocidad, selección de voz y cancelación al salir.
+- Eliminada la extensión TrailingNode duplicada del editor y actualizados Tiptap 3.32.2 y Vite 7.3.7. Retirada `@tiptap/html`, que no se utilizaba. Auditoría npm completa sin avisos al 2026-10-30.
+- Las pruebas del editor y estudio funcionan con Node 24; `check` incluye la regresión del proveedor de sesión.
+
+## 2026-10-27 — release 0.4.0: dos juegos y más respuestas
+
+- Se incorporan **¿Quién soy?** y **Verdadero o falso**, con corrección, referencia bíblica y repaso de los errores.
+- **Personalizar práctica** permite elegir cuatro o seis respuestas para completar versículos y ¿Quién soy?. Los retos diarios conservan cuatro opciones.
+- Las nuevas partidas se guardan y sincronizan por cuenta con web y Android, incluyendo la pregunta, las alternativas y las respuestas anteriores. Los resultados diarios no se duplican al repetir.
+- La interfaz se adapta desde web con `node scripts/sync_shared.cjs --games-only`; las reglas siguen siendo las de `../lib/games/`.
+
+Validación: `npm run check`, TypeScript y Vite correctos; partida real iniciada en web, continuada en escritorio y sincronizada de vuelta mediante una API y base de pruebas aisladas. Paquetes Linux 0.4.0 generados en formatos Arch, Debian y AppImage. Esta entrega no genera un instalador de Windows.
+
+## 2026-09-06 — release 0.3.8: comentarios y verificación offline
+
+- Abrir la pestaña **Comentarios** solicita el capítulo aunque esté desactivada la opción de comentarios debajo de los versículos. Esa opción conserva su función de presentación dentro de la lectura.
+- El panel mantiene la pestaña elegida al cambiar de capítulo. Las acciones para añadir notas abren su pestaña correspondiente.
+- La carga muestra progreso, errores con reintento y ausencia de contenido publicado como estados distintos. Una respuesta atrasada no reemplaza los comentarios del nuevo capítulo. Una copia guardada muestra **Disponible sin conexión**.
+- `useChapterStudy` se adapta desde el móvil mediante `npm run sync:shared`, reutilizando el repositorio de estudio y su almacenamiento por capítulo.
+- Se incorporan las pruebas de estudio compartidas y una extensión para comprobar los repositorios de PC con SQLite temporal y acceso remoto bloqueado: dos versiones, búsqueda, libretas, notas, favoritos, subrayados, Strong, referencias, mapa y comentarios después de recargar los módulos.
+
+Validación: quince pruebas del lector, incluidas cuatro que fallaban antes de corregir la pestaña de comentarios; `npm run check` incluye ahora `check:study`. La prueba de almacenamiento usa SQLite real y sustituye el puente Tauri y el transporte HTTP; no modifica la base de datos del usuario. Alcance offline y requisitos en [API y offline](./07-api-y-offline.md#qué-funciona-sin-internet-en-pc).
+
+Revisión visual con el comentario real de Salmos 23 servido por una API local, error 503 con reintento y capítulo sin comentarios publicados. Con todas las rutas `/api/` bloqueadas, la sesión guardada se mantiene y una partida de memoria conserva su borrador al recargar. Compilación y paquetes Debian, AppImage y Arch completos; el paquete de Arch queda en `/home/david/biblia-release/bibliaapp-desktop-0.3.8-1-x86_64.pkg.tar.zst`.
+
+## 2026-09-06 — release 0.3.7: versiones y comparación del lector
+
+- Corregidas las respuestas fuera de orden al cambiar rápidamente de versión, libro o capítulo. El texto queda vinculado a la versión y referencia elegidas; un error muestra su aviso y permite reintentar, sin conservar el capítulo anterior bajo otra etiqueta.
+- La lectura bíblica carga independientemente de notas y subrayados. El marcador de última lectura se guarda solo al recibir el capítulo vigente.
+- La comparación conserva la correspondencia por número de versículo, incluidos los que solo existen en una columna. Los huecos se indican como no disponibles y no desplazan el texto vecino.
+- Al elegir como principal la versión que estaba en paralelo se intercambian las columnas. Activar o quitar la comparación y cambiar de versión conserva el versículo de lectura.
+- El modal de versiones descarta las consultas de referencias anteriores, informa de errores y ausencias, y permite copiar solo el texto disponible para esa referencia.
+- Carga compartida en `src/hooks/useChapterVerses.ts`, usada por el lector principal, la columna paralela y las tarjetas del modal.
+
+Validación: `npm run check:reader` renderiza los componentes React reales con respuestas controladas del repositorio: cambios normales y rápidos, notas demoradas, errores y reintentos, huecos, cambios de columna, posición de lectura y referencias del modal. Ocho de los nueve casos iniciales fallaban antes de la corrección; once casos pasan con ella.
+
+También pasan `npm run check` y la compilación de producción. La revisión en navegador usa capítulos de la API real servidos localmente con demoras distintas por versión: lectura NTV/NBLA sin comparar, cambios rápidos, intercambio de columnas y modal de Salmos 23:3; sin errores de JavaScript. Paquetes generados: Debian, AppImage y Arch Linux 0.3.7.
+
+## 2026-09-06 — release 0.3.6: estudio, comunidad y descargas
+
+- Inicio centrado en la lectura, tipografía editorial, marcador de capítulo y accesos rápidos que abren la herramienta correspondiente.
+- Menú por secciones, modo compacto automático, selector de los temas existentes, búsqueda con Ctrl/Cmd+K y notificaciones junto a la cabecera. Respeta permisos, navegación por teclado y movimiento reducido.
+- Juegos bíblicos con las mismas reglas, retos, filtros, partidas guardadas y sincronización de progreso de web y móvil; editor de contenido para administradores.
+- Peticiones de oración personales o de grupo, amistades, perfiles públicos, seguir usuarios y discipulado con solicitudes y progreso.
+- Invitaciones con vista previa antes de unirse, códigos o enlaces pegados y QR generado localmente. Un administrador del grupo puede renovar el código.
+- Centro de descargas con cola persistente: Biblias, Strong, referencias, interlineal y comentarios por libro. Puede seguir con la ventana minimizada y retomar al abrir después de cerrarla. La suspensión o apagado del equipo pausa la actividad.
+- Consultas offline del diccionario, referencias, mapa y estudio guardado. Las filas y su avance se confirman juntos mediante una transacción nativa de SQLite; un error no borra escrituras de otras secciones.
+- Versículo del día: 60 pasajes adicionales en el calendario compartido por web, móvil y desktop; 83 pasajes distintos en la base existente, conservando el del día de la actualización.
+
+Validación: TypeScript y compilación de producción, pruebas del editor, motor común de juegos, descargas con SQLite real y prueba Rust de confirmación/rollback. Revisión de interfaz y flujos con API local simulada, temas claro/oscuro y ventana de 800 × 600. La prueba automatizada de descargas sustituye el host, mientras la prueba Rust verifica la transacción real del comando nativo.
+
+Paquetes Linux: `.deb`, AppImage y paquete de Arch. Los instaladores Windows se generan en Windows mediante `npm run pack:win`; no se generan con esta compilación Linux.
+
 ## 2026-09-03 — release 0.3.5 (Paridad de Diseño Web, Lector Editorial, Audio Kokoro TTS y Moderación UGC)
 
 - **Rediseño editorial del lector bíblico**:

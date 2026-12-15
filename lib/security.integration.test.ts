@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { randomUUID } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 import { createSessionToken, generateToken, getSession, renewSessionToken, revokeSession, hashPassword } from "./auth"
 import { getPool } from "./mysql"
 import { ensureGroupEventTables } from "./group-events"
@@ -12,7 +12,7 @@ import { consumePasswordResetToken, ensureDbTables } from "./bible"
 test("persistent session and rate-limit guarantees against an isolated database", { skip: process.env.SECURITY_TEST_DB !== "1" }, async t => {
   assert.equal(process.env.MYSQL_HOST, "127.0.0.1")
   assert.equal(process.env.MYSQL_DATABASE, "biblia_security_test")
-  process.env.JWT_SECRET = "isolated-integration-test-secret-at-least-32-chars"
+  process.env.JWT_SECRET = randomBytes(32).toString("hex")
   const pool = getPool()
   const request = (token: string) => new Request("https://example.test", { headers: { authorization: `Bearer ${token}` } })
   try {

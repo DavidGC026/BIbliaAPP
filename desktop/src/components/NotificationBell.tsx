@@ -26,9 +26,10 @@ type Props = {
   onNavigateToGroup?: (groupId: number, tab?: "prayers" | "events") => void;
   /** La barra lateral esta contraida: centrar el icono. */
   collapsed?: boolean;
+  placement?: "above" | "below";
 };
 
-export function NotificationBell({ onNavigateToFeed, onNavigateToGroups, onNavigateToGroup, collapsed = false }: Props) {
+export function NotificationBell({ onNavigateToFeed, onNavigateToGroups, onNavigateToGroup, collapsed = false, placement = "above" }: Props) {
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -120,7 +121,7 @@ export function NotificationBell({ onNavigateToFeed, onNavigateToGroups, onNavig
       </button>
 
       {open ? (
-        <div className="absolute bottom-full left-3 z-50 mb-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-card shadow-xl">
+        <div className={`absolute ${placement === "below" ? "top-full right-0 mt-2" : "bottom-full left-3 mb-2"} z-50 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-card shadow-xl`}>
           <div className="flex items-center justify-between border-b border-border/50 px-4 py-2.5">
             <span className="text-sm font-bold text-foreground">Notificaciones</span>
             {unreadCount > 0 ? (

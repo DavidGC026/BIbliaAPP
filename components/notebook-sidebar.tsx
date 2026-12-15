@@ -309,13 +309,18 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
   const [savedAt, setSavedAt] = useState<string | null>(null)
   const [previewMode, setPreviewMode] = useState(false)
   const [contentDirty, setContentDirty] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const editRevisionRef = useRef(0)
+  const savingRef = useRef(false)
+  const currentNoteRef = useRef(editingNote)
+  currentNoteRef.current = editingNote
   const [editorEpoch, setEditorEpoch] = useState(0)
   // Paridad con el móvil: el editor avisa cuando el panel de imagen está
   // activo para mostrar el chip "Editando imagen" y bloquear el título.
   const [imageEditMode, setImageEditMode] = useState(false)
 
   // Fetch the full note content when a note is selected
-  const { data: noteDetails, isLoading: noteDetailsLoading } = useSWR<{ note: NotebookNote }>(
+  const { data: noteDetails, isLoading: noteDetailsLoading, mutate: mutateNoteDetails } = useSWR<{ note: NotebookNote }>(
     editingNote ? `/api/notebooks/notes/${editingNote.id}` : null,
     fetcher
   )
@@ -336,7 +341,9 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
   const editorFrameRef = useRef<NoteRichEditorHandle>(null)
 
   useEffect(() => {
+    editRevisionRef.current++
     setContentDirty(false)
+    setSaveError(null)
     setEditorEpoch(0)
     setImageEditMode(false)
   }, [editingNote?.id])
@@ -352,7 +359,7 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
     if (!editingNote || !contentDirty || savingNote || previewMode) return
     const timer = setTimeout(async () => {
       const html = await requestEditorHtml(editorFrameRef.current)
-      void handleSaveNote(html || editingNote.content, { silent: true })
+      void handleSaveNote(html ?? editingNote.content, { silent: true })
     }, 4000)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -467,11 +474,15 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
     }
   }
 
-  async function handleSaveNote(contentOverride?: string, opts: { silent?: boolean } = {}) {
-    if (!editingNote) return
-    const contentToSave = contentOverride ?? editingNote.content
-    const titleToSave = defaultNoteTitle(editingNote.title)
+  async function handleSaveNote(contentOverride?: string, opts: { silent?: boolean } = {}): Promise<boolean> {
+    if (!editingNote || currentNoteRef.current?.id !== editingNote.id || savingRef.current) return false
+    const note = currentNoteRef.current
+    const revision = editRevisionRef.current
+    savingRef.current = true
+    const contentToSave = contentOverride ?? note.content
+    const titleToSave = defaultNoteTitle(note.title)
     setSavingNote(true)
+    setSaveError(null)
     const token = localStorage.getItem("biblia_token")
     try {
       const res = await fetch(`/api/notebooks/notes/${editingNote.id}`, {
@@ -480,24 +491,32 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
           "Content-Type": "application/json",
           ...(token ? { "Authorization": `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ title: titleToSave, content: contentToSave, tags: editingNote.tags }),
+        body: JSON.stringify({ title: titleToSave, content: contentToSave, tags: note.tags }),
       })
       if (!res.ok) {
         const data = await res.json()
-        if (res.status === 401 || res.status === 403) {
+        if (res.status === 401) {
           localStorage.removeItem("biblia_token")
           onSessionExpired()
         }
         throw new Error(data.error)
       }
-      await mutateNotes()
-      setEditingNote({ ...editingNote, title: titleToSave, content: contentToSave })
+      // Actualizar también el detalle evita que la caché anterior restaure texto viejo.
+      const savedNote = { ...noteDetails?.note, ...note, title: titleToSave, content: contentToSave }
+      await mutateNoteDetails({ note: savedNote as NotebookNote }, { revalidate: false })
+      void mutateNotes().catch(() => {})
+      if (currentNoteRef.current?.id !== editingNote.id || editRevisionRef.current !== revision) return false
+      setEditingNote(savedNote)
       setContentDirty(false)
       setSavedAt(new Date().toLocaleTimeString())
+      return true
     } catch (e) {
-      // Autoguardado: fallar en silencio, se reintenta en el próximo ciclo
-      if (!opts.silent) alert(e instanceof Error ? e.message : "Error al guardar nota")
+      const message = e instanceof Error ? e.message : "Error al guardar nota"
+      if (currentNoteRef.current?.id === editingNote.id) setSaveError(message)
+      if (!opts.silent) alert(message)
+      return false
     } finally {
+      savingRef.current = false
       setSavingNote(false)
     }
   }
@@ -535,8 +554,6 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
         ...(token ? { "Authorization": `Bearer ${token}` } : {}),
       },
       body: JSON.stringify({
-        title: defaultNoteTitle(note.title),
-        content: note.content,
         tags: tags ?? parseNoteTags(note.tags),
         notebookId,
       }),
@@ -644,6 +661,7 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
         ? { ...prev, content: insertHtmlIntoNoteContent(prev.content, htmlBlock) }
         : prev,
     )
+    editRevisionRef.current++
     setContentDirty(true)
     setEditorEpoch((e) => e + 1)
   }
@@ -673,6 +691,7 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
         <NoteEditorHeader
           title={editingNote.title}
           onTitleChange={(title) => {
+            editRevisionRef.current++
             setContentDirty(true)
             setEditingNote((previous) => previous ? { ...previous, title } : previous)
           }}
@@ -683,9 +702,10 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
           imageEditMode={imageEditMode}
           onBack={() => {
             void (async () => {
+              if (savingRef.current) return
               if (contentDirty) {
                 const html = await requestEditorHtml(editorFrameRef.current)
-                await handleSaveNote(html || editingNote.content, { silent: true })
+                if (!await handleSaveNote(html ?? editingNote.content)) return
               }
               setEditingNote(null)
               setSavedAt(null)
@@ -698,7 +718,7 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
           onSave={() => {
             void (async () => {
               const html = await requestEditorHtml(editorFrameRef.current)
-              await handleSaveNote(html || editingNote.content)
+              await handleSaveNote(html ?? editingNote.content)
             })()
           }}
           onTogglePreview={() => setPreviewMode((value) => !value)}
@@ -706,6 +726,7 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
           onExportPdf={() => handleExportPdf(editingNote)}
           onDelete={() => void handleDeleteNote(editingNote.id, editingNote.title)}
         />
+        {saveError && <p role="alert" className="px-4 py-2 text-sm text-destructive">No se pudo guardar: {saveError}. Tu texto sigue en el editor; vuelve a guardar cuando haya conexión.</p>}
 
         <div className="flex-1 min-h-0 relative">
           {noteDetailsLoading ? (
@@ -726,6 +747,7 @@ export function NotebookSidebar({ editingNote, setEditingNote, onSessionExpired,
               ref={editorFrameRef}
               content={editingNote.content}
               onChange={(html) => {
+                editRevisionRef.current++
                 setContentDirty(true)
                 setEditingNote((prev) => (prev ? { ...prev, content: html } : prev))
               }}

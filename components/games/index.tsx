@@ -5,12 +5,14 @@ import dynamic from "next/dynamic"
 import { ArrowRight, Trophy } from "lucide-react"
 import { AppIcon } from "@/components/ui/app-icon"
 import { Button } from "@/components/ui/button"
-import { GAME_CATALOG } from "@/lib/games/content"
+import { GAME_CATALOG, isQuizGame } from "@/lib/games/content"
+import { reviewPrompt } from "@/lib/games/review"
 import { useGamesSession, type GameStorage } from "@/lib/games/session"
 import { loadGameContent, synchronizeGameProgress } from "@/lib/game-api-client"
 import { CompleteVerse } from "./complete-verse"
 import { MemoryGame } from "./memory-game"
 import { WordGame } from "./word-game"
+import { QuizGame } from "./quiz-game"
 import { GameHeader, type OpenPassage } from "./game-ui"
 import { FreeOptions, SavedRounds, ProgressSync, WeeklyProgress } from "./training-panels"
 import { LEVEL_LABELS } from "@/lib/games/training"
@@ -48,6 +50,7 @@ export function BibleGames({ userId, isAdmin = false, onOpenPassage }: { userId?
         {(active.game === "complete" || active.game === "order") && <CompleteVerse {...roundProps} order={active.game === "order"} />}
         {active.game === "memory" && <MemoryGame {...roundProps} />}
         {active.game === "wordle" && <WordGame {...roundProps} />}
+        {isQuizGame(active.game) && <QuizGame {...roundProps} kind={active.game} />}
       </div>
     </div> : <>
       <header className="space-y-3 pt-2"><p className="flex items-center gap-2 text-sm font-semibold text-muted-foreground"><AppIcon name="trophy" className="size-5" />Aprender jugando</p><h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Juegos bíblicos</h1><p className="max-w-xl text-base leading-relaxed text-muted-foreground">Practica a tu ritmo, descubre el reto de hoy o vuelve a un pasaje que quieras recordar.</p></header>
@@ -64,8 +67,8 @@ export function BibleGames({ userId, isAdmin = false, onOpenPassage }: { userId?
         </button>
       })}</div> : <section className="space-y-4" aria-label="Repasos pendientes">
         <h2 className="text-xl font-semibold">{session.reviews.length ? `${due} para hoy · ${session.reviews.length} pendientes` : "Tu lista de repaso está vacía"}</h2>
-        <p className="text-sm text-muted-foreground">Aquí aparecerán los Wordle que no resuelvas y los versículos que falles. Después de acertar, volverás a practicarlos en 1, 3 y 7 días.</p>
-        {session.reviews.map(item => <div key={item.key} className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-5"><div className="min-w-0 flex-1"><p className="font-semibold">{item.target.kind === "wordle" ? item.target.puzzle.clue : item.target.passage.reference}</p><p className="mt-2 text-sm text-muted-foreground">{GAME_CATALOG.find(game => game.id === item.target.kind)?.title} · {item.due <= session.today ? "Para hoy" : `Próximo repaso: ${item.due}`} · {item.successes}/4 repasos correctos</p></div><Button className="min-h-11" disabled={!session.ready} onClick={() => session.start(item.target.kind, "review", item.target)}>Practicar</Button></div>)}
+        <p className="text-sm text-muted-foreground">Aquí aparecerán las palabras, los versículos y las historias que quieras reforzar después de un error. Después de acertar, volverás a practicarlos en 1, 3 y 7 días.</p>
+        {session.reviews.map(item => <div key={item.key} className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-5"><div className="min-w-0 flex-1"><p className="font-semibold">{reviewPrompt(item.target)}</p><p className="mt-2 text-sm text-muted-foreground">{GAME_CATALOG.find(game => game.id === item.target.kind)?.title} · {item.due <= session.today ? "Para hoy" : `Próximo repaso: ${item.due}`} · {item.successes}/4 repasos correctos</p></div><Button className="min-h-11" disabled={!session.ready} onClick={() => session.start(item.target.kind, "review", item.target)}>Practicar</Button></div>)}
       </section>}
       <div className="flex flex-wrap items-center gap-3"><Button variant="outline" className="min-h-11" disabled={session.refreshing} onClick={() => void session.refresh()}>{session.refreshing ? "Actualizando…" : "Actualizar contenido"}</Button>{isAdmin && <Button variant="outline" className="min-h-11" onClick={() => setView("editor")}>Administrar contenido</Button>}</div>
       {session.contentError && <p role="status" className="text-sm">{session.contentError}</p>}

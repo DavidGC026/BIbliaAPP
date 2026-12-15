@@ -74,6 +74,14 @@ Dios **dijo**, y fue hecho."
 
 Al añadir una fuente nueva: comprueba que esté en dominio público, respeta la división en bloques del original (no la trocees versículo a versículo) y usa el mismo `author` en todas sus filas, porque es lo que agrupa las pestañas del selector.
 
+Spurgeon, *The Treasury of David*, está en
+`proximas-integraciones/spurgeon-treasury-of-david/` (gitignored) y se carga
+**por capítulo**: un bloque por salmo. 127 salmos; faltan 23 (entre ellos el 119).
+
+```bash
+npm run import:commentaries-psalms
+```
+
 ## API
 
 `GET /api/commentaries` (pública, cacheada 1 h como el diccionario):
@@ -120,7 +128,10 @@ node scripts/test_commentaries.cjs
 
 Comprueba el markdown y el lector de CSV (siempre), y contra MySQL: que se devuelva el rango que cubre el versículo, que un versículo sin comentario no invente uno, que el respaldo `nearest` elija el bloque más cercano, que el idioma filtre y que reimportar actualice sin duplicar. Las filas de prueba usan el autor `__test__` en un capítulo inexistente (Génesis 99) y se borran al terminar. Sin `MYSQL_HOST`/`MYSQL_DATABASE` la parte de integración se salta sola con un aviso.
 
-## Pendiente
+## Móvil y escritorio
 
-- El móvil y el escritorio aún no consumen el endpoint; la API ya soporta el modo por versículo que necesitan.
-- Los comentarios no entran todavía en la descarga offline del móvil (`docs-mobile/19-descargas-offline.md`); haría falta un modo `export` paginado como el del diccionario.
+Ambos clientes consumen capítulos completos y pueden guardarlos para lectura sin conexión mediante `studyRepository` y `offline/chapterStudyStore`. La descarga recorre los capítulos del libro y retoma los que faltan; no requiere un endpoint de exportación adicional.
+
+En desktop 0.3.8, abrir la pestaña **Comentarios** del panel de estudio activa la consulta aunque la presentación debajo de los versículos esté desactivada. El panel distingue carga, error y ausencia de comentarios publicados, permite reintentar e indica cuándo hay una copia local. La colección sigue siendo parcial: una respuesta vacía en un capítulo no implica un error de la aplicación.
+
+Requisitos y pruebas de PC: [API y offline de desktop](../desktop/docs/07-api-y-offline.md#qué-funciona-sin-internet-en-pc).

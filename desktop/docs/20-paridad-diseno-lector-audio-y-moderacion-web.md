@@ -3,6 +3,8 @@
 Fecha: Septiembre 2026  
 Versión: `0.3.5`
 
+> Ampliación 0.3.6: juegos, oración, amigos, discipulado, invitaciones y estudio offline; ver [changelog](./01-changelog.md) y [API/offline](./07-api-y-offline.md).
+
 ## Resumen
 
 Esta actualización sincroniza por completo la versión **Desktop (Tauri v2 + React)** con todos los avances y refinamientos visuales introducidos en la versión **Web** de BibliaAPP:
@@ -80,3 +82,14 @@ Compilación TypeScript y empaquetado de producción Vite ejecutados satisfactor
 npm run build
 ```
 - Salida limpia, 0 errores de TypeScript, dist generado correctamente.
+
+
+## Corrección del lector en 0.3.7
+
+`useChapterVerses` identifica cada carga por versión, libro, capítulo e intento. Un cambio de selección oculta de inmediato el resultado anterior y la limpieza del efecto descarta sus respuestas tardías. Se usa para la lectura normal, la columna paralela y cada versión del modal. Las notas y los subrayados cargan por separado para no bloquear el texto bíblico.
+
+Las filas paralelas se construyen con la unión ordenada de los números de versículo de ambas versiones. Una ausencia se muestra en su propia celda y no sustituye el versículo por el siguiente. La versión principal se puede cambiar también con la comparación desactivada; si coincide con la secundaria, ambas se intercambian. El desplazamiento vuelve al versículo de lectura después de cambiar de modo o traducción.
+
+Los errores incluyen reintento y no dejan visible el texto del capítulo anterior. El modal reinicia sus tarjetas cuando cambia la referencia y no ofrece copiar mensajes de ausencia como si fueran versículos.
+
+Pruebas de regresión: `cd desktop && npm run check:reader`. Se incluyen en `npm run check` y cubren respuestas demoradas o invertidas, capítulos distintos, errores, huecos y conservación de la posición.

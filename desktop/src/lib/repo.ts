@@ -1,4 +1,5 @@
 import * as api from "@/lib/api";
+import * as studyStore from "@/lib/offline/studyStore";
 import { getIsOnline } from "@/lib/network";
 import { isSqliteAvailable, nowIso } from "@/lib/offline/db";
 import {
@@ -792,12 +793,32 @@ export async function repoSearchNotes(
   };
 }
 
-export async function repoSearchDictionary(opts: {
-  q: string;
-  lang?: "all" | "hebrew" | "greek";
-  dict?: string;
-}) {
-  return api.searchDictionary(opts);
+async function studyWithFallback<T>(remote: () => Promise<T>, local: () => Promise<T>, available: () => Promise<boolean>): Promise<T> {
+  let failure: unknown;
+  if (getIsOnline()) {
+    try { return await remote(); }
+    catch (error) {
+      if ([401, 403].includes((error as { status?: number }).status ?? 0)) throw error;
+      failure = error;
+    }
+  }
+  if (isSqliteAvailable() && await available()) return local();
+  throw failure ?? new Error('Este recurso no está descargado. Conéctate o guárdalo desde Descargas.');
+}
+
+export function repoSearchDictionary(opts: Parameters<typeof api.searchDictionary>[0]) {
+  return studyWithFallback(() => api.searchDictionary(opts), () => studyStore.searchLocalDictionary(opts),
+    () => studyStore.isDictionaryDownloaded(opts.dict));
+}
+
+export function repoGetCrossReferences(bibleId: number, bookId: number, chapter: number, verse: number) {
+  return studyWithFallback(() => api.getCrossReferences(bibleId, bookId, chapter, verse),
+    async () => ({ references: await studyStore.getLocalCrossReferences(bibleId, bookId, chapter, verse) }),
+    studyStore.areCrossRefsDownloaded);
+}
+
+export function repoGetChapterArcs() {
+  return studyWithFallback(api.getChapterArcs, studyStore.getChapterArcs, studyStore.areCrossRefsDownloaded);
 }
 
 export async function repoListRecentHighlights(limit = 3) {

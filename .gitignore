@@ -18,29 +18,7 @@ node_modules
 .DS_Store
 tsconfig.tsbuildinfo
 
-#extras
-public
-public/uploads
-data/uploads/
-
-#scripts (se versiona el SQL del interlineal; el resto es local)
-scripts/*
-!scripts/004_interlinear.sql
-!scripts/import_interlinear_gnt.ts
-!scripts/test_auth_route.cjs
-!scripts/test_media_routes.cjs
 .continue
-# docs/ queda fuera del repo porque contiene material privado
-# (infra-privada.md, comandos de servidor). Se publican solo los
-# documentos tecnicos revisados uno por uno.
-docs/*
-!docs/temas-visuales-web.md
-!docs/mejoras-uso-diario-web.md
-!docs/estilos-moviles-web.md
-!docs/auditoria-paridad-mobile-web-julio-2026.md
-!docs/editor-tiptap-web.md
-!docs/comentarios-biblicos.md
-!docs/diseno-lector-biblico.md
 !desktop/docs/
 !desktop/docs/**
 
@@ -57,12 +35,86 @@ desktop/Capturas Ejemplos/**
 ejemplos/
 ejemplos/**
 
-docs-mobile
-# App móvil: tiene su propio repositorio
-mobile/
 
 # Cache incremental de TypeScript: se regenera en cada build
 *.tsbuildinfo
 
 # Configuracion local de Claude Code (permisos por maquina)
 .claude/
+
+# Configuración de agentes y editores local
+.agents/
+.cursor/
+.vscode/
+
+# Configuración local y credenciales
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.*.sample
+!.env.template
+!.env.*.template
+.envrc
+.npmrc
+.netrc
+.pypirc
+.secrets/
+credentials.json
+secrets.json
+service-account*.json
+google-services.json
+GoogleService-Info.plist
+keystore.properties
+local.properties
+.xcode.env.local
+*.keystore
+*.jks
+*.p8
+*.p12
+*.pfx
+*.pem
+*.key
+*.mobileprovision
+*.provisionprofile
+id_ed25519
+id_rsa
+id_ecdsa
+id_dsa
+
+# Archivos generados y datos locales
+node_modules/
+.next-*/
+.expo/
+.gradle/
+.kotlin/
+DerivedData/
+xcuserdata/
+dist/
+web-build/
+*.log
+*.bak
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+**/public/uploads/
+**/data/uploads/
+*.apk
+*.aab
+*.ipa
+*.deb
+*.msi
+*.AppImage
+*.pkg.tar.zst
+
+# Copias operativas, volúmenes y archivos del editor
+.continue/
+postgres-data/
+mariadb-data/
+*.db
+*.dump
+*.sql.bak
+*.sql.zip

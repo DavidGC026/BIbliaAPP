@@ -86,16 +86,45 @@ export function ReaderSettings({ preferences, onChange, className, interlinearAv
           Comentarios
         </button>
         {interlinearAvailable && (
-          <button
-            type="button"
-            role="switch"
-            aria-checked={preferences.showInterlinear}
-            onClick={() => onChange({ showInterlinear: !preferences.showInterlinear })}
-            title="Muestra el texto original (griego o hebreo) bajo cada versículo que lo tenga"
-            className={cn(toggleClass(preferences.showInterlinear), "mt-2 w-full")}
-          >
-            Interlineal
-          </button>
+          <div className="mt-2 space-y-2">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={preferences.showInterlinear}
+              onClick={() => onChange({ showInterlinear: !preferences.showInterlinear })}
+              title="Muestra el texto original bajo cada versículo. El AT es hebreo; el NT, griego."
+              className={cn(toggleClass(preferences.showInterlinear), "w-full")}
+            >
+              Interlineal
+            </button>
+            {preferences.showInterlinear ? (
+              <div
+                role="radiogroup"
+                aria-label="Lengua del interlineal"
+                className="grid grid-cols-3 gap-1"
+              >
+                {(
+                  [
+                    { key: "auto", label: "Auto", title: "Según el libro: hebreo en el AT, griego en el NT" },
+                    { key: "heb", label: "Hebreo", title: "Solo Antiguo Testamento" },
+                    { key: "grc", label: "Griego", title: "Solo Nuevo Testamento" },
+                  ] as const
+                ).map((option) => (
+                  <button
+                    key={option.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={preferences.interlinearLanguage === option.key}
+                    title={option.title}
+                    onClick={() => onChange({ interlinearLanguage: option.key })}
+                    className={cn(toggleClass(preferences.interlinearLanguage === option.key), "min-w-0 px-2")}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
         )}
       </fieldset>
     </div>

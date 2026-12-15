@@ -6,7 +6,7 @@ interlineal en el lector, con criterios de aceptación medibles en cada paso.
 
 **Fecha de redacción:** 2026-09-01
 **Rama de referencia:** `fix/notas-bloques-contenido`
-**Estado global:** `EN CURSO` (Fase 5 cerrada; Desktop incluido)
+**Estado global:** `EN CURSO` (Fase 6 cerrada)
 
 ---
 
@@ -364,61 +364,35 @@ Columnas verificadas sobre `Mat.1.1#04`:
 **Objetivo:** cerrar el AT. Más trabajo que el NT porque **no hay columna
 española**.
 
-- [ ] **6.1** Crear `scripts/import_interlinear_hot.ts`.
+- [x] **6.1** `lib/interlinear/tahot.ts` + `scripts/import_interlinear_hot.ts`.
+      `npm run import:interlinear-hot`. Referencia inglesa de la columna 1;
+      verso `0` para títulos; morfología `A*` → `arc`. 14 filas TAHOT sin
+      hebreo usable se omiten (305.652 líneas de dato → 305.638 palabras).
+      75 claves `(libro, cap, verso, position)` chocaban (versos ingleses
+      partidos y extras `X` con `#0001`); se reasignó position a **154** filas.
 
-Ficheros de origen (4): `TAHOT Gen-Deu`, `TAHOT Jos-Est`, `TAHOT Job-Sng`,
-`TAHOT Isa-Mal`. Cubren los 39 libros. La columna 1 ya viene en numeración
-NRSV/inglesa (`Gen.31.55(32.1)`); el hebreo es el paréntesis. Usar
-`parseTahotHeadRef`. Títulos de salmo: verso `0` (`Psa.3.0`). TVTMS solo como
-comprobación o para fuentes que no traigan el par.
+- [x] **6.2** `lib/interlinear/particles.ts`: las 49 `H9001`–`H9049` traducidas
+      a mano y cargadas en `bible_strong_particles`.
 
-Columnas verificadas sobre `Gen.1.1#01` — **ojo, no son las mismas que TAGNT**:
+- [x] **6.3** **Opción A.** `gloss_es` del AT queda vacía; el panel muestra
+      `gloss_en` y la ficha usa `definition_es` del Strong (o la partícula).
 
-| Col | Contenido | Ejemplo |
-|---|---|---|
-| 1 | Referencia | `Gen.1.1#01=L` |
-| 2 | Hebreo (`/` separa prefijos) | `בְּ/רֵאשִׁ֖ית` |
-| 3 | Transliteración | `be./re.Shit` |
-| 4 | **Glosa inglesa** | `in/ beginning` |
-| 5 | Strong extendido | `H9003/{H7225G}` |
-| 6 | Morfología | `HR/Ncfsa` |
-| 9 | Strong simple | `H7225G` |
-| 12 | Glosas embebidas | `H9003=ב=in/{H7225G=רֵאשִׁית=: beginning»first}` |
+- [x] **6.4** Carga 2026-09-03:
+      - **305.638** palabras (300.811 heb + 4.827 arc). El plan decía 283.734:
+        TAHOT trae más filas (Qere, restauraciones, extras LXX) y no se filtraron.
+      - **23.261** versos (478 títulos v.0). **23.145** alinean con RV60
+        (`idBible=149`), la misma cifra de la Fase 1.
+      - Strong o partícula: **99,91 %** (305.362 / 305.638).
+      - Gn 1:1 = 7 palabras (H7225…H776). Sal 23:1 = 4 + título v.0 (2).
+        Gn 31:55 = 12 («and/ he rose early»). Gn 32:1 = 7 («and/ Jacob»).
+      - Sal 119 = **1.064** palabras (la estimación de ~465 KB de la Fase 4).
 
-- [ ] **6.2** **Las 49 partículas hebreas.** Solo el 61,57 % de las 283.734
-      palabras del AT enlaza con una entrada Strong; el **38,43 % restante son
-      códigos `H9xxx`** (prefijos, sufijos, pronombres enclíticos, puntuación)
-      que Strong nunca cubrió.
-
-      Son **únicamente 49 códigos distintos**, y sus glosas vienen embebidas en
-      la columna 12 del propio fichero (CC BY, sin problema de licencia):
-
-      ```
-      H9001 &      H9002 and    H9003 in    H9004 like   H9005 to
-      H9006 from   H9007 which  H9008 ¿     H9009 the    H9010 the
-      H9011 to     H9012 emph.  H9013 emph. H9014 link   …
-      ```
-
-      Traducirlas a mano a español y cargarlas en `bible_strong_particles`.
-      Es trabajo de una tarde y **sube la cobertura del AT de 61,57 % a ~100 %**.
-      No usar TBESH para esto (ver Fase 8).
-
-- [ ] **6.3** Glosas españolas de las palabras léxicas. Tres opciones, decidir
-      y anotar cuál se toma:
-      - **A (recomendada):** no traducir la glosa; mostrar la glosa inglesa como
-        apoyo y apoyarse en la `definition_es` del Strong, que ya está al 100 %.
-      - **B:** traducir las glosas con LibreTranslate, reutilizando el patrón de
-        `scripts/translate_dictionary.ts`. Riesgo alto: una glosa es una palabra
-        suelta sin contexto y la traducción automática se equivoca mucho.
-      - **C:** usar los ficheros `*-macula.yaml` de `mybibletoolbox-data`, que
-        traen dominios semánticos Louw-Nida; sigue siendo inglés, pero con
-        desambiguación mejor.
-- [ ] **6.4** Validación post-carga:
-      - 283.734 palabras (menos lo que se decida filtrar).
-      - Versículos alineados tras el mapeo de versificación: **anotar la cifra**
-        y comparar con los 23.145 del AT en RV60.
-      - Prueba manual: Gn 1:1, Sal 23:1 y **Gn 31:54 / 32:1** (el caso límite de
-        versificación).
+- [x] **6.5** UI del AT: paneles hebreos en Génesis; títulos `verse=0` como
+      «Título» antes del v.1 (web y Desktop). La API no cachea capítulos
+      vacíos (`no-store`), para no congelar un `[]` tras un import.
+      Selector en Lectura: Auto / Hebreo / Griego (el original del AT es
+      hebreo; el del NT, griego). Query `rev=2` para invalidar la caché HTTP
+      de Génesis vacío de la Fase 5.
 
 ---
 
@@ -427,9 +401,10 @@ Columnas verificadas sobre `Gen.1.1#01` — **ojo, no son las mismas que TAGNT**
 ### 10.1 Móvil y descarga offline
 
 - [ ] **7.1** El export offline actual (`/api/dictionary?export`) pagina de
-      2.000 en 2.000. Con 425.454 filas serían **213 páginas**: no sirve tal
-      cual. Definir estrategia: descarga por libro, bajo demanda, o directamente
-      no ofrecer el interlineal sin conexión.
+      2.000 en 2.000. Con ~447.000 filas (141.746 NT + 305.638 AT) serían
+      **más de 200 páginas**: no sirve tal cual. Definir estrategia: descarga
+      por libro, bajo demanda, o directamente no ofrecer el interlineal sin
+      conexión.
 
 ### 10.2 Licencias y atribución
 
@@ -463,7 +438,7 @@ Columnas verificadas sobre `Gen.1.1#01` — **ojo, no son las mismas que TAGNT**
 | 3 | Importador NT (TAGNT) | `cerrada` | 2026-09-03 |
 | 4 | API | `cerrada` | 2026-09-03 |
 | 5 | Interfaz del lector | `cerrada` | 2026-09-03 |
-| 6 | Importador AT (TAHOT) | `pendiente` | — |
+| 6 | Importador AT (TAHOT) | `cerrada` | 2026-09-03 |
 | 7 | Cierres (offline, licencias) | `pendiente` | — |
 
 ---
@@ -481,6 +456,8 @@ Una entrada por sesión de trabajo. Añadir al final, sin borrar lo anterior.
 | 2026-09-03 | Brothers / agente | Fase 4 | `/api/interlinear` + coverage. Mt 1: 194 KB. Sin paginar. | Sal 119 sin datos hasta Fase 6 (~465 KB estimados). |
 | 2026-09-03 | Brothers / agente | Fase 5 | Panel plegado, toggle Lectura, `fuertes=1`, fuentes griego/hebreo. | Desktop aún sin panel. Hebreo RTL listo; no hay datos AT. |
 | 2026-09-03 | Brothers / agente | Fase 5.7 | Verificación web (Juan 1 / Génesis / párrafos / Strong) y panel Desktop. | Desktop no se ejecutó en Tauri; `tsc` limpio. AT sigue sin datos. |
+| 2026-09-03 | Brothers / agente | Fase 6 | Parser TAHOT, 49 partículas ES, opción A, carga 305.638 palabras / 23.261 versos / 99,91 % Strong+partícula / 23.145 alineados RV60. | Plan decía 283.734; no se filtró Q/X/R. 154 position reasignadas. |
+| 2026-09-03 | Brothers / agente | Fase 6.5 | Títulos v.0; `no-store` si el capítulo está vacío; selector Auto/Hebreo/Griego; `rev=2` contra caché HTTP. Verificado Gn 1 hebreo (31 paneles, H430, RTL) y aviso si se pide griego en el AT. | La caché de 1 h había guardado Génesis 1 vacío de la Fase 5. |
 
 ---
 
@@ -490,7 +467,7 @@ Una entrada por sesión de trabajo. Añadir al final, sin borrar lo anterior.
 |---|---|---|
 | R1 | La versificación es el punto de fallo silencioso: se desalinea sin dar error. Debe cerrarse **antes** de cargar el AT. | mitigado: TAHOT trae la ref inglesa; TVTMS queda como comprobación (99,35 %). Importar la columna 1 principal, no recomputar. |
 | R2 | Filtrado de variantes textuales en TAGNT (tarea 3.2): sin decidir si se guardan o se descartan. | cerrado: se cargan todas; no hay colisión de `position`. |
-| R3 | Glosas españolas del AT (tarea 6.3): sin elegir opción A, B o C. | abierto |
+| R3 | Glosas españolas del AT (tarea 6.3): sin elegir opción A, B o C. | cerrado: opción A (glosa EN + Strong ES). |
 | R4 | Interlineal sin conexión (tarea 7.1): sin estrategia. | abierto |
 | R5 | ¿La aplicación tiene componente comercial? Determina si TTESV queda descartada de forma definitiva. | abierto |
 | R6 | Léxicos profundos (BDB completo, `openscriptures-hebrew-lexicon`) quedan fuera de este plan; valorar como fase 8 futura. | aplazado |

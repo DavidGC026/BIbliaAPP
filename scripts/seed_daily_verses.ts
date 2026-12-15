@@ -1,76 +1,86 @@
-import mysql from "mysql2/promise"
-import dotenv from "dotenv"
+import { writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { RowDataPacket } from 'mysql2';
+import { getPool } from '../lib/mysql';
+import { createDailyVerseSchedule, dailyPassageKey, dailyPassagePool, type ScheduledDailyPassage } from '../lib/daily-verses';
 
-dotenv.config({ path: ".env.local" })
-
-const VERSES_POOL = [
-  { theme: "Amor", idBook: 43, chapter: 3, verse_start: 16, verse_end: 17 }, // Juan 3:16-17
-  { theme: "Amor", idBook: 46, chapter: 13, verse_start: 4, verse_end: 7 }, // 1 Corintios 13:4-7
-  { theme: "Amor", idBook: 62, chapter: 4, verse_start: 7, verse_end: 8 }, // 1 Juan 4:7-8
-  { theme: "Amor", idBook: 45, chapter: 8, verse_start: 38, verse_end: 39 }, // Romanos 8:38-39
-  { theme: "Fe", idBook: 58, chapter: 11, verse_start: 1, verse_end: 1 }, // Hebreos 11:1
-  { theme: "Fe", idBook: 40, chapter: 17, verse_start: 20, verse_end: 20 }, // Mateo 17:20
-  { theme: "Fe", idBook: 45, chapter: 10, verse_start: 17, verse_end: 17 }, // Romanos 10:17
-  { theme: "Fortaleza", idBook: 50, chapter: 4, verse_start: 13, verse_end: 13 }, // Filipenses 4:13
-  { theme: "Fortaleza", idBook: 23, chapter: 41, verse_start: 10, verse_end: 10 }, // Isaías 41:10
-  { theme: "Fortaleza", idBook: 19, chapter: 46, verse_start: 1, verse_end: 2 }, // Salmos 46:1-2
-  { theme: "Ansiedad", idBook: 50, chapter: 4, verse_start: 6, verse_end: 7 }, // Filipenses 4:6-7
-  { theme: "Ansiedad", idBook: 60, chapter: 5, verse_start: 7, verse_end: 7 }, // 1 Pedro 5:7
-  { theme: "Ansiedad", idBook: 40, chapter: 6, verse_start: 33, verse_end: 34 }, // Mateo 6:33-34
-  { theme: "Esperanza", idBook: 24, chapter: 29, verse_start: 11, verse_end: 11 }, // Jeremías 29:11
-  { theme: "Esperanza", idBook: 45, chapter: 15, verse_start: 13, verse_end: 13 }, // Romanos 15:13
-  { theme: "Esperanza", idBook: 19, chapter: 121, verse_start: 1, verse_end: 2 }, // Salmos 121:1-2
-  { theme: "Paz", idBook: 43, chapter: 14, verse_start: 27, verse_end: 27 }, // Juan 14:27
-  { theme: "Paz", idBook: 23, chapter: 26, verse_start: 3, verse_end: 3 }, // Isaías 26:3
-  { theme: "Paz", idBook: 45, chapter: 5, verse_start: 1, verse_end: 1 }, // Romanos 5:1
-  { theme: "Consuelo", idBook: 40, chapter: 11, verse_start: 28, verse_end: 30 }, // Mateo 11:28-30
-  { theme: "Consuelo", idBook: 47, chapter: 1, verse_start: 3, verse_end: 4 }, // 2 Corintios 1:3-4
-  { theme: "Promesa", idBook: 66, chapter: 21, verse_start: 4, verse_end: 4 }, // Apocalipsis 21:4
-]
-
-const daysInMonth = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-
+// Vista previa: npx tsx --env-file=.env.local scripts/seed_daily_verses.ts
+// Aplicar: añadir --apply. Conserva la tabla y los pasajes personalizados.
 async function seedDailyVerses() {
-  console.log("Iniciando conexión a MariaDB para Seeding...")
-  const connection = await mysql.createConnection({
-    host: process.env.MYSQL_HOST,
-    user: process.env.MYSQL_USER,
-    password: process.env.MYSQL_PASSWORD,
-    database: process.env.MYSQL_DATABASE,
-  })
-
-  await connection.beginTransaction()
-
+  const pool = getPool();
+  const connection = await pool.getConnection();
+  const apply = process.argv.includes('--apply');
   try {
-    console.log("Limpiando tabla existente...")
-    await connection.query("TRUNCATE TABLE bible_verse_of_the_day")
+    await connection.beginTransaction();
+    const [existing] = await connection.query<(ScheduledDailyPassage & RowDataPacket)[]>(
+      'SELECT month, day, theme, idBook, chapter, verse_start, verse_end ' +
+      'FROM bible_verse_of_the_day ORDER BY month, day ' + (apply ? 'FOR UPDATE' : ''),
+    );
+    const date = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Mexico_City', month: 'numeric', day: 'numeric',
+    }).formatToParts(new Date());
+    const month = Number(date.find((part) => part.type === 'month')?.value);
+    const day = Number(date.find((part) => part.type === 'day')?.value);
+    const today = existing.find((passage) => passage.month === month && passage.day === day);
+    const passages = dailyPassagePool(existing);
+    const schedule = createDailyVerseSchedule(passages, today);
+    const previousKeys = new Set(existing.map(dailyPassageKey));
 
-    const values = []
-    let poolIndex = 0
-
-    // Generar un versículo para cada día de los 12 meses (incluyendo 29 de febrero)
-    for (let month = 1; month <= 12; month++) {
-      for (let day = 1; day <= daysInMonth[month - 1]; day++) {
-        const verse = VERSES_POOL[poolIndex % VERSES_POOL.length]
-        values.push([month, day, verse.theme, verse.idBook, verse.chapter, verse.verse_start, verse.verse_end])
-        poolIndex++
-      }
+    // Validar rangos completos antes de escribir el calendario.
+    for (const passage of passages) {
+      const [available] = await connection.query<RowDataPacket[]>(
+        "SELECT idBible FROM bible_verses " +
+        "WHERE idBook = ? AND chapter = ? AND verse BETWEEN ? AND ? AND TRIM(text) <> '' " +
+        "GROUP BY idBible HAVING COUNT(DISTINCT verse) = ? LIMIT 1",
+        [passage.idBook, passage.chapter, passage.verse_start, passage.verse_end,
+          passage.verse_end - passage.verse_start + 1],
+      );
+      if (!available.length) throw new Error('No está completo el pasaje ' + dailyPassageKey(passage));
     }
+    const previousByDate = new Map(existing.map((passage) => [passage.month + ':' + passage.day, passage]));
+    const changed = schedule.filter((passage) => {
+      const previous = previousByDate.get(passage.month + ':' + passage.day);
+      return !previous || dailyPassageKey(previous) !== dailyPassageKey(passage) || previous.theme !== passage.theme;
+    });
+    console.log(JSON.stringify({
+      mode: apply ? 'aplicar' : 'vista previa', days: schedule.length,
+      previousPassages: previousKeys.size, passages: passages.length,
+      added: passages.filter((passage) => !previousKeys.has(dailyPassageKey(passage))).length,
+      changedDays: changed.length, todayPreserved: !!today,
+    }, null, 2));
 
-    console.log(`Insertando ${values.length} versículos diarios...`)
+    if (!apply || !changed.length) {
+      await connection.rollback();
+      return;
+    }
+    const backup = join(tmpdir(), 'biblia-daily-verses-' + Date.now() + '.json');
+    await writeFile(backup, JSON.stringify(existing, null, 2), { flag: 'wx', mode: 0o600 });
     await connection.query(
-      `INSERT INTO bible_verse_of_the_day (month, day, theme, idBook, chapter, verse_start, verse_end) VALUES ?`,
-      [values]
-    )
-
-    await connection.commit()
-    console.log("¡Seeding completado con éxito!")
-  } catch (err) {
-    await connection.rollback()
-    console.error("Error durante el seeding. Transacción revertida.", err)
+      'INSERT INTO bible_verse_of_the_day (month, day, theme, idBook, chapter, verse_start, verse_end) ' +
+      'VALUES ? ON DUPLICATE KEY UPDATE theme = VALUES(theme), idBook = VALUES(idBook), ' +
+      'chapter = VALUES(chapter), verse_start = VALUES(verse_start), verse_end = VALUES(verse_end)',
+      [changed.map((passage) => [passage.month, passage.day, passage.theme, passage.idBook,
+        passage.chapter, passage.verse_start, passage.verse_end])],
+    );
+    const [counts] = await connection.query<RowDataPacket[]>(
+      'SELECT COUNT(*) AS days, COUNT(DISTINCT idBook, chapter, verse_start, verse_end) AS passages FROM bible_verse_of_the_day',
+    );
+    if (Number(counts[0].days) !== 366 || Number(counts[0].passages) !== passages.length) {
+      throw new Error('El calendario guardado no coincide con el plan.');
+    }
+    await connection.commit();
+    console.log('Calendario actualizado. Copia anterior: ' + backup);
+  } catch (error) {
+    await connection.rollback();
+    throw error;
   } finally {
-    await connection.end()
+    connection.release();
+    await pool.end();
   }
 }
 
-seedDailyVerses()
+seedDailyVerses().catch((error) => {
+  console.error(error instanceof Error ? error.message : 'No se pudo actualizar el calendario.');
+  process.exitCode = 1;
+});

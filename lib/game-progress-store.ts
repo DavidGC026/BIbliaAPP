@@ -22,7 +22,9 @@ export async function synchronizeGameProgress(userId: number, operations: Progre
   const connection = await getPool().getConnection()
   try {
     await connection.beginTransaction()
-    await connection.query("INSERT IGNORE INTO bible_game_progress (user_id, progress) VALUES (?, ?)", [userId, JSON.stringify(emptyAccount())])
+    // Lock the existing row exclusively from the start. INSERT IGNORE takes a
+    // shared duplicate-key lock; two devices can deadlock when upgrading it.
+    await connection.query("INSERT INTO bible_game_progress (user_id, progress) VALUES (?, ?) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id)", [userId, JSON.stringify(emptyAccount())])
     const [rows] = await connection.query<RowDataPacket[]>("SELECT progress FROM bible_game_progress WHERE user_id = ? FOR UPDATE", [userId])
     let progress = parseAccount(JSON.parse(rows[0].progress))
     const now = Date.now()

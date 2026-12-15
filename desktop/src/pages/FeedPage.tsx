@@ -9,7 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import * as api from "@/lib/api";
 import type { FeedPost, ReportTargetType } from "@/lib/types";
 
-export function FeedPage() {
+export function FeedPage({ onOpenProfile }: { onOpenProfile: (username: string) => void }) {
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [feedType, setFeedType] = useState<"following" | "explore">(
     "following",
@@ -159,6 +159,7 @@ export function FeedPage() {
             <div className="space-y-4">
               {posts.map((post) => (
                 <FeedPostCard
+                  onOpenProfile={onOpenProfile}
                   key={post.id}
                   post={post}
                   onUpdate={updatePost}

@@ -106,3 +106,41 @@ Pruebas manuales:
    los bloques de recientes; tocar uno abre el lector en el pasaje.
 5. En **Buscador Avanzado**: buscar algo, vaciar el campo y ver el chip;
    tocarlo repite la búsqueda; probar quitar uno y "Borrar todo".
+
+
+## Ampliación del versículo del día (2026-09-06)
+
+Se agregaron 60 pasajes al calendario común de web, móvil y desktop: la base existente pasó de 23 a 83 pasajes distintos, repartidos entre 366 fechas, conservando la lectura del día de actualización. El catálogo base de `lib/daily-verses.ts` tiene 82 pasajes y el programa conserva también los pasajes propios que ya existan en la base.
+
+`scripts/seed_daily_verses.ts` muestra el plan por defecto; `--apply` guarda un respaldo, valida los textos y aplica una transacción sin truncar la tabla. Repetir la actualización no duplica pasajes ni vuelve a reorganizar un calendario ya actualizado.
+
+## Revisión general de las tres aplicaciones — 2026-10-30
+
+Seguimiento del 2026-11-03: las dependencias se corrigieron en una nueva revisión.
+La auditoría completa de web y escritorio está en cero; Android conserva nueve
+entradas bajas por `deepmerge`, con protección local verificada y sin ocultar el
+aviso. Detalle y mantenimiento en
+[seguridad de dependencias](../docs-mobile/42-seguridad-dependencias.md).
+
+Se corrigieron pérdidas de cambios en notas web, actualizaciones parciales de metadatos, errores del reproductor en web/escritorio y condiciones de carrera al restaurar/cerrar sesión en escritorio. Detalle en [notas](notas-web-paridad-movil.md), [audio](lector-audio-tts-kokoro.md), [sesión de escritorio](../desktop/docs/07-api-y-offline.md) y [autenticación móvil](../docs-mobile/06-autenticacion.md).
+
+La compilación web vuelve a comprobar TypeScript (`ignoreBuildErrors: false`). Las pruebas de JSDOM definen `navigator` explícitamente para funcionar con Node 24. Next se actualizó a 16.4.3 y Sharp a 0.35.5. En la entrega del 30 de octubre, shadcn pasó a ser una dependencia de compilación porque solo se importaba su CSS; el 3 de noviembre se retiró el generador y se conservó ese CSS con su licencia.
+
+La auditoría npm del **30 de octubre** no reportaba vulnerabilidades de producción en web ni avisos en escritorio. Las herramientas web tenían tres entradas bajas por `deepmerge`, sin versión corregida publicada; Android tenía 14 entradas (6 altas y 8 bajas, incluyendo paquetes afectados indirectamente). En aquella revisión se corrigieron `shell-quote`, `node-forge`, `undici` y `source-map-js`. El seguimiento del **3 de noviembre**, enlazado arriba, resuelve los avisos de `decode-uri-component`/`query-string` y Zod mediante adaptaciones de compatibilidad verificadas, sin cambiar Expo SDK 56.
+
+Fuentes: [corrección de Next](https://github.com/vercel/next.js/security/advisories/GHSA-2464-fhr4-w9xw), [aviso de deepmerge](https://github.com/advisories/GHSA-gcqx-w48m-w2h4), [aviso de Zod](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). La auditoría describe versiones instaladas; no demuestra que todos los avisos sean explotables en esta aplicación.
+
+Verificación: comprobaciones completas y TypeScript de web, Android y escritorio; carga de 21 secciones web; 38 peticiones reales con BD desechable para lectura, búsqueda, notas, favoritos, subrayados, oración y aislamiento entre cuentas; regresiones de audio y sesión. La revisión no equivale a una garantía de ausencia de errores ni sustituye pruebas de voces, OAuth de Google y permisos en un teléfono físico.
+
+
+La inicialización de tablas (`lib/once-async.ts`) comparte su registro entre los bundles de rutas del mismo proceso de Next. Antes cada copia del módulo podía repetir las migraciones y competir por bloqueos SQL durante el arranque. `npm run check:database` prueba dos bundles independientes, concurrencia y reintentos. Se retiró también la creación automática del administrador con contraseña fija; esa credencial no estaba presente en la base activa.
+
+### Entrega y comprobaciones finales
+
+- Web publicada en `https://biblia2.dvguzman.com`, conservando el contenedor con Node 24.22.1 corregido. Las dependencias de ejecución se instalaron para musl, igual que la imagen activa. La compilación y las dependencias anteriores se conservaron como respaldo.
+- Android 4.5.1 (código 60): APK universal para la descarga web y ARM64 de 47,619,976 bytes enviado a David mediante Jarvis. Se verificaron la firma dvguzman, la alineación de 16 KB y el mismo código JavaScript en ambos APK.
+- Escritorio Linux 0.4.1: paquetes Debian, Arch y AppImage publicados. Las cuatro descargas públicas se comprobaron completas mediante SHA-256.
+- En navegador: inicio de sesión real, recarga y cierre; notas con respuesta lenta, fallo de guardado y conservación de cambios; navegación de 12 secciones de escritorio y restauración de sesión. En la web pública: lectura, búsqueda y juegos sin errores de JavaScript ni respuestas 5xx durante el recorrido.
+- En el APK instalado sobre la versión anterior: lectura de Génesis, búsqueda de Juan 3:16, juego con seis respuestas y continuación tras forzar el cierre. Sin excepciones fatales durante estos flujos. No se probó en un teléfono físico.
+
+Los recibos de publicación y Telegram, informes npm, capturas y resultados de pruebas están en `/root/biblia-audit-20261030/` del servidor `completa`. El desarrollo tenía cambios previos sin confirmar: se conservaron y no se hizo commit ni push de esta revisión.

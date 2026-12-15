@@ -16,7 +16,7 @@ g.Node = dom.window.Node;
 g.Element = dom.window.Element;
 g.HTMLElement = dom.window.HTMLElement;
 g.DocumentFragment = dom.window.DocumentFragment;
-g.navigator = dom.window.navigator;
+Object.defineProperty(globalThis, "navigator", { configurable: true, value: dom.window.navigator });
 
 const { getSchema } = await import("@tiptap/core");
 const { DOMParser, DOMSerializer } = await import("@tiptap/pm/model");

@@ -9,10 +9,13 @@ import {
   normalizeStrongCodes,
   parseHebrewToStandardMap,
   parsePassageRef,
+  parseTahotHead,
   parseTahotHeadRef,
   parseTagntHead,
   parseGreekCell,
   tagntRowToWord,
+  tahotRowToWord,
+  HEBREW_PARTICLES,
   passageKey,
   stepbibleBookToId,
   type PassageRef,
@@ -340,6 +343,64 @@ function checkTagntParser() {
   )
 }
 
+function checkTahotParser() {
+  console.log("\n6.1  Parser TAHOT\n")
+  const split = parseTahotHead("Gen.31.55(32.1)#01=L")
+  assert(
+    "Gen.31.55(32.1) guarda el verso inglés 55",
+    Boolean(split && split.chapter === 31 && split.verse === 55 && split.position === 1),
+  )
+  const title = parseTahotHead("Psa.3.0(3.1)#01=L")
+  assert("Psa.3.0 es título (verso 0)", Boolean(title && title.verse === 0 && title.position === 1))
+
+  const gen11 = tahotRowToWord([
+    "Gen.1.1#01=L",
+    "בְּ/רֵאשִׁ֖ית",
+    "be./re.Shit",
+    "in/ beginning",
+    "H9003/{H7225G}",
+    "HR/Ncfsa",
+    "",
+    "",
+    "H7225G",
+    "",
+    "",
+    "H9003=ב=in/{H7225G=רֵאשִׁית=: beginning»first:1_beginning}",
+  ])
+  assert(
+    "Gn 1:1 בְּ/רֵאשִׁית → H7225 / heb / sin gloss_es",
+    Boolean(
+      gen11 &&
+        gen11.idBook === 1 &&
+        gen11.strongCode === "H7225" &&
+        gen11.language === "heb" &&
+        gen11.glossEs === null &&
+        gen11.lemma === "רֵאשִׁית",
+    ),
+  )
+
+  const aramaic = tahotRowToWord([
+    "Dan.2.4#05=L",
+    "מַלְכָּ/א֙",
+    "mal.Ka/'",
+    "king/ O",
+    "{H4430}/H9010",
+    "ANcbsd/Ta",
+    "",
+    "",
+    "H4430",
+    "",
+    "",
+    "{H4430=מֶ֫לֶךְ=king}/H9010=a=the",
+  ])
+  assert("Dan 2:4 morfología A* → arc", Boolean(aramaic && aramaic.language === "arc" && aramaic.strongCode === "H4430"))
+  assert("hay 49 partículas H9xxx", HEBREW_PARTICLES.length === 49, String(HEBREW_PARTICLES.length))
+  assert(
+    "códigos H9001–H9049 sin huecos",
+    HEBREW_PARTICLES.every((particle, index) => particle.strongCode === `H${9001 + index}`),
+  )
+}
+
 async function checkNtLoad() {
   console.log("\n3.4  Carga NT\n")
   if (!process.env.MYSQL_HOST || !process.env.MYSQL_DATABASE) {
@@ -374,6 +435,45 @@ async function checkNtLoad() {
   assert("Jn 1:1 empieza por Ἐν / En / G1722", Boolean(first && first.strong_code === "G1722"))
 }
 
+async function checkOtLoad() {
+  console.log("\n6.4  Carga AT\n")
+  if (!process.env.MYSQL_HOST || !process.env.MYSQL_DATABASE) {
+    console.log("  SALTA  faltan MYSQL_*")
+    return
+  }
+  const { getPool } = await import("../mysql")
+  const [rows] = await getPool().query(
+    `SELECT COUNT(*) AS words,
+            COUNT(DISTINCT CONCAT(idBook, ':', chapter, ':', verse)) AS verses,
+            SUM(language = 'arc') AS arc
+     FROM bible_interlinear WHERE language IN ('heb', 'arc')`,
+  )
+  const row = (rows as Array<{ words: number; verses: number; arc: number }>)[0]
+  const words = Number(row.words)
+  console.log(`  dato  palabras heb+arc: ${words}`)
+  console.log(`  dato  versículos: ${row.verses}`)
+  console.log(`  dato  arameo: ${row.arc}`)
+  if (words === 0) {
+    console.log("  SALTA  AT aún no cargado")
+    return
+  }
+  assert("AT ≥ 280.000 palabras", words >= 280000, String(words))
+  assert("AT ≥ 23.000 versículos", Number(row.verses) >= 23000, String(row.verses))
+  assert("hay arameo", Number(row.arc) >= 4000, String(row.arc))
+
+  const [particles] = await getPool().query(`SELECT COUNT(*) AS n FROM bible_strong_particles`)
+  assert("49 partículas cargadas", Number((particles as Array<{ n: number }>)[0]?.n) === 49)
+
+  const [gen] = await getPool().query(
+    `SELECT original, strong_code, verse FROM bible_interlinear
+     WHERE language = 'heb' AND idBook = 1 AND chapter = 1 AND verse = 1
+     ORDER BY position`,
+  )
+  const first = (gen as Array<{ original: string; strong_code: string }>)[0]
+  assert("Gn 1:1 empieza por H7225", Boolean(first && first.strong_code === "H7225"))
+  assert("Gn 1:1 tiene 7 palabras", (gen as unknown[]).length === 7, String((gen as unknown[]).length))
+}
+
 async function checkApiQueries() {
   console.log("\n4.1  Consultas de la API\n")
   if (!process.env.MYSQL_HOST || !process.env.MYSQL_DATABASE) {
@@ -394,14 +494,15 @@ async function checkApiQueries() {
 
   const coverage = await findInterlinearCoverage()
   const books = "books" in coverage ? coverage.books : []
-  assert("coverage lista el NT (27 libros)", books.length === 27, String(books.length))
+  assert("coverage lista 66 libros", books.length === 66, String(books.length))
 
   const johnChapter = await findInterlinearCoverage({ bookId: 43, chapter: 1 })
   const verses = "verses" in johnChapter ? johnChapter.verses : []
   assert("coverage Jn 1 incluye el verso 1", verses.includes(1))
 
-  const empty = await findInterlinearWords({ bookId: 19, chapter: 119 })
-  console.log(`  dato  Sal 119 (aún sin AT): ${empty.length} palabras`)
+  const psalm119 = await findInterlinearWords({ bookId: 19, chapter: 119 })
+  console.log(`  dato  Sal 119: ${psalm119.length} palabras`)
+  assert("Sal 119 tiene interlineal AT", psalm119.length >= 1000, String(psalm119.length))
 }
 
 async function main() {
@@ -409,11 +510,13 @@ async function main() {
   checkBookMap()
   checkStrongNormalizer()
   checkTagntParser()
+  checkTahotParser()
   const map = await checkVersification()
   await checkTahotAlignment(map)
   await checkStrongAgainstDataAndDb()
   await checkSchema()
   await checkNtLoad()
+  await checkOtLoad()
   await checkApiQueries()
 
   if (process.env.MYSQL_HOST && process.env.MYSQL_DATABASE) {

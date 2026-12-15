@@ -1,20 +1,17 @@
 {
   "name": "bibliaapp-desktop",
   "private": true,
-  "version": "0.3.5-7",
+  "version": "0.4.1",
   "type": "module",
-
-
-
-
-
-
-
   "scripts": {
+    "sync:shared": "node scripts/sync_shared.cjs",
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "check": "tsx src/lib/__check__.ts && npm run check:editor",
+    "check": "tsx src/lib/__check__.ts && npm run check:auth && npm run check:reader && npm run check:editor && npm run check:study && npm run check:downloads && npm run check:games",
+    "check:auth": "node scripts/test_auth_session.cjs",
+    "check:downloads": "node scripts/test_offline_downloads.cjs",
+    "check:games": "tsx ../lib/games/__check__.ts",
     "check:editor": "tsx src/lib/tiptap/__roundtrip__.ts",
     "icons": "cp ../public/logo.png app-icon.png 2>/dev/null || cp ../../public/logo.png app-icon.png; cp app-icon.png public/logo.png; tauri icon app-icon.png",
     "build:arch": "tauri build",
@@ -23,7 +20,9 @@
     "pack:arch": "npm run icons && npm run build:arch && ./packaging/arch/build-pacman-pkg.sh",
     "pack:deb": "npm run icons && npm run build:deb",
     "pack:win": "npm run icons && npm run build:win",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "check:reader": "node scripts/test_bible_reader.cjs",
+    "check:study": "node scripts/test_chapter_study.cjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.1",
@@ -33,18 +32,20 @@
     "@tauri-apps/plugin-sql": "^2.4.0",
     "@tauri-apps/plugin-store": "^2.4.3",
     "@tauri-apps/plugin-updater": "^2.10.1",
-    "@tiptap/core": "^3.29.0",
-    "@tiptap/extension-image": "^3.29.0",
-    "@tiptap/extension-table": "^3.29.0",
-    "@tiptap/extension-text-align": "^3.29.0",
-    "@tiptap/extension-text-style": "^3.29.0",
-    "@tiptap/extension-underline": "^3.29.0",
-    "@tiptap/html": "^3.29.0",
-    "@tiptap/pm": "^3.29.0",
-    "@tiptap/react": "^3.29.0",
-    "@tiptap/starter-kit": "^3.29.0",
+    "@tiptap/core": "^3.32.2",
+    "@tiptap/extension-image": "^3.32.2",
+    "@tiptap/extension-table": "^3.32.2",
+    "@tiptap/extension-text-align": "^3.32.2",
+    "@tiptap/extension-text-style": "^3.32.2",
+    "@tiptap/extension-underline": "^3.32.2",
+    "@tiptap/pm": "^3.32.2",
+    "@tiptap/react": "^3.32.2",
+    "@tiptap/starter-kit": "^3.32.2",
+    "lucide-react": "^1.16.0",
+    "qrcode.react": "^4.2.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "swr": "^2.4.1",
     "tailwindcss": "^4.3.1"
   },
   "devDependencies": {
@@ -56,6 +57,6 @@
     "jsdom": "^29.1.1",
     "tsx": "^4.22.4",
     "typescript": "~5.8.3",
-    "vite": "^7.0.4"
+    "vite": "^7.3.7"
   }
 }

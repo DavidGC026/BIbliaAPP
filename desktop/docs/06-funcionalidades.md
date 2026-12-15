@@ -18,7 +18,7 @@ Requiere conexión para el primer login. Tras eso la sesión persiste offline.
 - Saludo con nombre y nombre de iglesia (`/api/church-settings`)
 - **Versículo del día** con imagen de fondo (API + Unsplash)
 - Botón “Leer en la Biblia”
-- Accesos rápidos: Juan 3, Salmo 23
+- Accesos configurables a lectura, búsquedas, diccionario, descargas e imágenes
 - Continuar desde el último capítulo
 - Notas, favoritos y subrayados recientes
 - Anuncios, próximos eventos y métricas personales
@@ -29,7 +29,7 @@ Requiere conexión para el primer login. Tras eso la sesión persiste offline.
 
 ## Biblia (`BiblePage`)
 
-Tres sub-pestañas: **Lector** | **Buscar** | **Referencias** | **Diccionario** | **Descargas**
+Cinco sub-pestañas: **Lector** | **Buscar** | **Referencias** | **Diccionario** | **Descargas**
 
 ### Lector (`BibleReader`)
 
@@ -180,3 +180,16 @@ Comportamiento y formato interoperable: [13-editor-notas.md](./13-editor-notas.m
 - `LegalAcceptanceGate`: bloquea cuentas con `legalAcceptedAt === null` hasta aceptar
 
 ---
+
+
+## Incorporaciones en 0.3.6
+
+- **Juegos bíblicos:** completar y ordenar versículos, memoria, Wordle, ¿Quién soy? y Verdadero o falso; cuatro o seis respuestas en completar y ¿Quién soy?, retos diarios, filtros, dificultad, repasos, partidas guardadas, resumen semanal y progreso de la cuenta.
+- **Oración:** crear peticiones privadas o compartidas con un grupo, marcar respuestas, archivar y eliminar.
+- **Amigos y perfiles:** búsqueda por nombre/usuario, solicitudes, aceptación/rechazo, seguir y dejar de seguir. También se abre el perfil desde el autor de una publicación.
+- **Discipulado:** solicitar mentor, responder solicitudes y consultar racha, planes y devocionales que permite compartir el backend.
+- **Invitaciones de grupo:** pegar código o URL, revisar el grupo y confirmar la entrada; copiar enlace/código o mostrar un QR local.
+- **Descargas:** cola persistente con progreso, reintentos y eliminación de copias. Biblias completas, Strong, referencias e interlineal/comentarios por libro.
+- **Navegación:** menú agrupado, acceso directo a apariencia, notificaciones en la cabecera, Ctrl/Cmd+K fuera de campos de edición y menú compacto en ventanas estrechas. El lector restaura el último capítulo, dando prioridad a una navegación explícita.
+
+Las funciones comunitarias requieren red; los recursos de estudio descargados permanecen accesibles sin ella. El detalle técnico y la validación están en [API y offline](./07-api-y-offline.md).

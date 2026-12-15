@@ -8,7 +8,7 @@ import type { BibleTarget } from "@/lib/types";
 import { useAuth } from "@/context/AuthContext";
 import { parseAllowedSections } from "@/lib/nav";
 
-type BibleMode =
+export type BibleMode =
   | "reader"
   | "search"
   | "references"
@@ -25,12 +25,17 @@ const MODES: { key: BibleMode; label: string; section: string }[] = [
 
 type Props = {
   target?: BibleTarget;
+  initialMode?: BibleMode;
   onTargetConsumed?: () => void;
 };
 
-export function BiblePage({ target, onTargetConsumed }: Props) {
+export function BiblePage({
+  target,
+  initialMode = "reader",
+  onTargetConsumed,
+}: Props) {
   const { user } = useAuth();
-  const [mode, setMode] = useState<BibleMode>("reader");
+  const [mode, setMode] = useState<BibleMode>(initialMode);
   const [readerTarget, setReaderTarget] = useState<BibleTarget | undefined>(
     target,
   );
@@ -46,6 +51,10 @@ export function BiblePage({ target, onTargetConsumed }: Props) {
   }, [mode, user?.role, user?.allowedSections]);
 
   useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
+  useEffect(() => {
     if (!target) return;
     setReaderTarget(target);
     setMode("reader");
@@ -59,7 +68,7 @@ export function BiblePage({ target, onTargetConsumed }: Props) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex gap-1 border-b border-border bg-card/50 px-4 py-2">
+      <div className="flex shrink-0 flex-wrap gap-1 border-b border-border bg-card/50 px-4 py-2">
         {visibleModes.map((m) => (
           <button
             key={m.key}

@@ -1,6 +1,6 @@
+import * as repo from "@/lib/repo";
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/Card";
-import * as api from "@/lib/api";
 import { parseDictionaryDefinition } from "@/lib/dictionary";
 import type { StrongEntry } from "@/lib/types";
 
@@ -46,8 +46,8 @@ export function StrongDictionary() {
     }
     setLoading(true);
     setError(null);
-    api
-      .searchDictionary({ q: debounced, lang, page, browse: browse && !hasValidQuery })
+    repo
+      .repoSearchDictionary({ q: debounced, lang, page, browse: browse && !hasValidQuery })
       .then((data) => {
         setEntries(data.entries);
         setTotalPages(data.totalPages);

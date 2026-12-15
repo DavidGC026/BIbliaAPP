@@ -85,6 +85,22 @@ async function main() {
     assert.equal((await progressPost(syncRequest(generateToken({ userId: 900099, role: "user" }), 900099, []))).status, 401)
     assert.equal((await progressPost(syncRequest(reader, 900002, [null]))).status, 400)
     const now = Date.now()
+    for (const game of ["identity", "truefalse"] as const) {
+      const round = { id: `new-${game}`, game, settings: { mode: "daily", seed: `daily:${initial.daily.date}`, dailyDate: initial.daily.date, pairs: initial.daily.pairs, choiceCount: 4 }, checkpoint: { index: 1, answers: [game === "identity" ? initial.daily.pairs[0].left : "Falso"] }, createdAt: now, updatedAt: now }
+      const start = { id: `start:${round.id}`, at: now, type: "start", round }
+      const saved = await (await progressPost(syncRequest(reader, 900002, [start]))).json() as ProgressSyncReply
+      assert.deepEqual(saved.progress.rounds[round.id], round)
+      const attempt = { id: `attempt:${round.id}`, at: now, type: "attempt", roundId: round.id, mode: "daily", attempt: { target: { kind: game, pair: initial.daily.pairs[0] }, correct: false } }
+      const result = { id: `result:${round.id}`, at: now, type: "result", roundId: round.id, mode: "daily", result: { game, score: 80, won: false, dailyKey: `${initial.daily.date}:${game}` } }
+      const completed = await (await progressPost(syncRequest(reader, 900002, [attempt, result]))).json() as ProgressSyncReply
+      assert.equal(completed.progress.totals.games[game].points, 80)
+      assert.ok(completed.progress.totals.reviews.some(item => item.target.kind === game))
+      assert.equal(completed.progress.rounds[round.id], undefined)
+      const repeated = await (await progressPost(syncRequest(reader, 900002, [result, { ...result, id: `again:${game}`, roundId: `again-${game}` }]))).json() as ProgressSyncReply
+      assert.equal(repeated.progress.totals.games[game].played, 1)
+      const other = await (await progressPost(syncRequest(admin, 900001, []))).json() as ProgressSyncReply
+      assert.equal(other.progress.totals.games[game].points, 0)
+    }
     const result = (id: string, score: number): Extract<ProgressOperation, { type: "result" }> => ({ id: `result:${id}`, at: now, type: "result", roundId: id, result: { id: `result:${id}`, game: "wordle", score, won: true }, mode: "free" })
     const desktop = result("desktop-round", 90), phone = result("phone-round", 80)
     const replies = await Promise.all([progressPost(syncRequest(reader, 900002, [desktop])), progressPost(syncRequest(reader, 900002, [phone]))])

@@ -1,5 +1,5 @@
+import * as repo from "@/lib/repo";
 import { useEffect, useState } from "react";
-import * as api from "@/lib/api";
 import { DEFAULT_BIBLE_ID } from "@/lib/config";
 import { getRainbowHtml, type RainbowTheme } from "@/lib/rainbow-html";
 import type { Book } from "@/lib/types";
@@ -55,8 +55,8 @@ export function ReferencesRainbowMap() {
       setHtml(null);
       try {
         const [{ keys, arcs }, catalog] = await Promise.all([
-          api.getChapterArcs(),
-          api.listBibles(),
+          repo.repoGetChapterArcs(),
+          repo.repoListBibles(),
         ]);
         const bibleId =
           catalog.defaultBibleId ??
@@ -65,7 +65,7 @@ export function ReferencesRainbowMap() {
           catalog.bibles[0]?.bibleId;
         if (!bibleId)
           throw new Error("No hay una Biblia autorizada disponible");
-        const { books } = await api.listBooks(bibleId);
+        const { books } = await repo.repoListBooks(bibleId);
         if (cancelled) return;
         if (!keys.length) throw new Error("No hay referencias cruzadas");
         setHtml(

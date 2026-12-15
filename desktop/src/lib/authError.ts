@@ -1,9 +1,9 @@
 /**
- * Solo 401/403 invalidan la sesión. Errores de red (offline) no cierran sesión.
+ * Solo 401 invalida la sesión. Un 403 puede ser un permiso o un bloqueo temporal.
  */
 export function isAuthError(err: unknown): boolean {
   const status = (err as { status?: number } | null)?.status;
-  return status === 401 || status === 403;
+  return status === 401;
 }
 
 export function isNetworkError(err: unknown): boolean {

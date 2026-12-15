@@ -221,3 +221,11 @@ Todo cambio que afecte código web debe actualizar o crear documentación dentro
 ---
 
 *Última revisión: julio 2026.*
+
+## Correcciones de guardado — 2026-10-30
+
+`NotebookSidebar` registra la revisión del borrador y serializa el guardado. Una respuesta atrasada no sustituye lo escrito mientras la petición estaba en curso; los cambios nuevos siguen pendientes. La respuesta actualiza la caché del detalle para que SWR no reponga una versión anterior. Si falla al volver a la libreta, el editor permanece abierto con el texto y un aviso para reintentar.
+
+`PUT /api/notebooks/notes/:id` admite cambios parciales. Fijar etiquetas o mover una nota actualiza únicamente esos campos, sin volver a escribir título o contenido de una tarjeta antigua. Los tipos inválidos devuelven 400 y la libreta destino debe pertenecer a la misma cuenta. Se conserva la posibilidad de vaciar expresamente el contenido.
+
+Pruebas: `npm run check:notes` y recorrido de navegador con respuesta retenida, edición posterior, error 503 al salir, reintento y recarga. El recorrido utiliza cuentas y base temporales.

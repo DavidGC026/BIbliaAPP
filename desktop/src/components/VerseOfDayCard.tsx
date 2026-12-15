@@ -2,10 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { getVerseOfDay } from "@/lib/api";
 import * as repo from "@/lib/repo";
-import {
-  cacheVerseOfDay,
-  getCachedVerseOfDay,
-} from "@/lib/offline/appCache";
+import { cacheVerseOfDay, getCachedVerseOfDay } from "@/lib/offline/appCache";
 import { VerseImageCreatorModal } from "@/components/VerseImageCreatorModal";
 import { DEFAULT_BIBLE_ID } from "@/lib/config";
 import { resolveVerseBackgroundImage } from "@/lib/resolveVerseBackground";
@@ -24,18 +21,23 @@ const THEME_COLORS: Record<string, string> = {
 
 type Props = {
   onReadInBible?: (target: BibleTarget) => void;
+  imageRequest?: number;
 };
 
-export function VerseOfDayCard({ onReadInBible }: Props) {
+export function VerseOfDayCard({ onReadInBible, imageRequest = 0 }: Props) {
   const [verse, setVerse] = useState<VerseOfDay | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [bibles, setBibles] = useState<BibleVersion[]>([]);
   const [bibleId, setBibleId] = useState(DEFAULT_BIBLE_ID);
   const [imageOpen, setImageOpen] = useState(false);
+  useEffect(() => {
+    if (imageRequest > 0) setImageOpen(true);
+  }, [imageRequest]);
 
   useEffect(() => {
-    repo.repoListBibles()
+    repo
+      .repoListBibles()
       .then(({ bibles: list, defaultBibleId }) => {
         setBibles(list);
         if (!list.some((item) => item.bibleId === bibleId))
@@ -123,49 +125,60 @@ export function VerseOfDayCard({ onReadInBible }: Props) {
 
   const content = (
     <>
-      {verse.theme ? (
-        <span
-          className={`mb-6 inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium tracking-wide ${
-            hasBg
-              ? themeClass
-              : (THEME_COLORS[verse.theme] ??
-                "bg-primary/10 text-primary border-primary/20")
-          }`}
+      <div className="flex w-full flex-wrap items-center justify-between gap-3">
+        <p
+          className={`text-left text-[10px] font-semibold uppercase tracking-[0.16em] ${hasBg ? "text-white/80" : "text-primary"}`}
         >
-          {verse.theme.toUpperCase()}
-        </span>
-      ) : null}
-      {bibles.length > 1 ? (
-        <select
-          aria-label="Versión del versículo diario"
-          value={bibleId}
-          onChange={(e) => setBibleId(Number(e.target.value))}
-          className={`mb-5 rounded-lg border px-3 py-1.5 text-xs ${hasBg ? "border-white/30 bg-black/25 text-white" : "border-border bg-card text-foreground"}`}
-        >
-          {bibles.map((item) => (
-            <option key={item.bibleId} value={item.bibleId}>
-              {item.abbr}
-            </option>
-          ))}
-        </select>
-      ) : null}
+          Versículo del día
+        </p>
+        {verse.theme ? (
+          <span
+            className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium tracking-wide ${
+              hasBg
+                ? themeClass
+                : "bg-primary/10 text-primary border-primary/20"
+            }`}
+          >
+            {verse.theme.toUpperCase()}
+          </span>
+        ) : null}
+        {bibles.length > 1 ? (
+          <select
+            aria-label="Versión del versículo diario"
+            value={bibleId}
+            onChange={(e) => setBibleId(Number(e.target.value))}
+            className={`rounded-lg border px-3 py-1.5 text-xs ${hasBg ? "border-white/30 bg-black/25 text-white" : "border-border bg-card text-foreground"}`}
+          >
+            {bibles.map((item) => (
+              <option
+                key={item.bibleId}
+                value={item.bibleId}
+                className="bg-card text-foreground"
+              >
+                {item.abbr}
+              </option>
+            ))}
+          </select>
+        ) : null}
+      </div>
       <blockquote
-        className={`max-w-2xl text-xl font-medium leading-relaxed md:text-2xl ${
+        className={`mt-7 max-w-2xl font-serif text-2xl font-normal leading-relaxed md:text-[1.625rem] ${
           hasBg ? "text-white" : "text-foreground"
         }`}
       >
         “{verse.text}”
       </blockquote>
       <p
-        className={`mt-6 text-sm font-semibold md:text-base ${
+        className={`mt-5 text-sm font-semibold md:text-base ${
           hasBg ? "text-white/85" : "text-muted-foreground"
         }`}
       >
         — {verse.reference}
       </p>
-      <div className="mt-8 flex flex-wrap justify-center gap-2">
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
         {onReadInBible ? (
           <Button
+            size="sm"
             variant="outline"
             className={
               hasBg
@@ -185,6 +198,7 @@ export function VerseOfDayCard({ onReadInBible }: Props) {
         ) : null}
         {currentBible?.canCreateImages !== false ? (
           <Button
+            size="sm"
             variant="outline"
             className={
               hasBg
@@ -197,7 +211,9 @@ export function VerseOfDayCard({ onReadInBible }: Props) {
           </Button>
         ) : null}
         {currentBible?.canShare !== false ? (
-          <Button onClick={share}>Compartir</Button>
+          <Button size="sm" onClick={share}>
+            Compartir
+          </Button>
         ) : null}
       </div>
       <VerseImageCreatorModal
@@ -213,7 +229,7 @@ export function VerseOfDayCard({ onReadInBible }: Props) {
   if (hasBg) {
     return (
       <div className="relative w-full overflow-hidden rounded-2xl border border-border/80 shadow-sm transition-all hover:shadow-md">
-        <div className="relative min-h-[360px] lg:min-h-[420px] w-full flex flex-col justify-center">
+        <div className="relative min-h-[380px] lg:min-h-[400px] w-full flex flex-col justify-center">
           <img
             src={verse.backgroundImage!}
             alt=""
@@ -229,13 +245,10 @@ export function VerseOfDayCard({ onReadInBible }: Props) {
   }
 
   return (
-    <div className="relative w-full overflow-hidden rounded-2xl border border-border/80 bg-card/60 shadow-sm backdrop-blur-xl transition-all hover:shadow-md min-h-[360px] lg:min-h-[420px] flex flex-col justify-center">
-      <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-primary/10 blur-[60px]" />
-      <div className="pointer-events-none absolute -bottom-10 -left-10 h-40 w-40 rounded-full bg-blue-500/10 blur-[60px]" />
+    <div className="relative w-full overflow-hidden rounded-2xl border border-border/80 bg-card/60 shadow-sm backdrop-blur-xl transition-all hover:shadow-md min-h-[380px] lg:min-h-[400px] flex flex-col justify-center">
       <div className="relative z-10 flex flex-col items-center p-6 text-center md:p-8">
         {content}
       </div>
     </div>
   );
 }
-

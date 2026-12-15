@@ -14,9 +14,11 @@ const pkg = JSON.parse(
 export default defineConfig(async () => ({
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
+    dedupe: ["react", "react-dom"],
+    alias: [
+      { find: "@/lib/games", replacement: path.resolve(__dirname, "../lib/games") },
+      { find: "@", replacement: path.resolve(__dirname, "./src") },
+    ],
   },
   define: {
     "import.meta.env.PACKAGE_VERSION": JSON.stringify(pkg.version),

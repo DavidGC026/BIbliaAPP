@@ -1,4 +1,5 @@
 import Database from "@tauri-apps/plugin-sql";
+import { invoke } from "@tauri-apps/api/core";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -97,6 +98,20 @@ CREATE TABLE IF NOT EXISTS verse_notes (
 );
 
 CREATE INDEX IF NOT EXISTS idx_verses_lookup ON verses(bible_id, book_id, chapter);
+CREATE TABLE IF NOT EXISTS dictionary_entries (
+  dict TEXT NOT NULL, code TEXT NOT NULL, lemma TEXT, transliteration TEXT,
+  definition TEXT, PRIMARY KEY (dict, code)
+);
+CREATE TABLE IF NOT EXISTS cross_references (
+  vid_origen INTEGER NOT NULL, vid_destino INTEGER NOT NULL, votos INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_crossrefs_origen ON cross_references(vid_origen);
+CREATE INDEX IF NOT EXISTS idx_crossrefs_destino ON cross_references(vid_destino);
+CREATE TABLE IF NOT EXISTS study_chapters (
+  kind TEXT NOT NULL, bible_id INTEGER NOT NULL, book_id INTEGER NOT NULL,
+  chapter INTEGER NOT NULL, content_json TEXT NOT NULL, item_count INTEGER NOT NULL,
+  saved_at TEXT NOT NULL, PRIMARY KEY (kind, bible_id, book_id, chapter)
+);
 CREATE INDEX IF NOT EXISTS idx_verses_text ON verses(bible_id, text);
 CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);
 CREATE INDEX IF NOT EXISTS idx_highlights_chapter ON highlights(bible_id, book_id, chapter);
@@ -105,6 +120,7 @@ CREATE INDEX IF NOT EXISTS idx_verse_notes_chapter ON verse_notes(book_id, chapt
 `;
 
 let dbReady: Promise<Database> | null = null;
+let pendingWrite: Promise<void> = Promise.resolve();
 
 export function isSqliteAvailable(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -130,9 +146,33 @@ export async function getDb(): Promise<Database> {
   return dbReady;
 }
 
-export async function run(sql: string, params: unknown[] = []) {
-  const db = await getDb();
-  return db.execute(sql, params);
+function serializeWrite<T>(operation: () => Promise<T>): Promise<T> {
+  const write = pendingWrite.then(operation);
+  pendingWrite = write.then(
+    () => {},
+    () => {},
+  );
+  return write;
+}
+
+export function run(sql: string, params: unknown[] = []) {
+  return serializeWrite(async () => (await getDb()).execute(sql, params));
+}
+
+export function withWriteTransaction(
+  operation: (db: { runAsync: typeof run }) => Promise<void>,
+) {
+  return serializeWrite(async () => {
+    await getDb();
+    const statements: { sql: string; params: unknown[] }[] = [];
+    await operation({
+      runAsync: async (sql, params = []) => {
+        statements.push({ sql, params });
+        return { rowsAffected: 0, lastInsertId: 0 };
+      },
+    });
+    await invoke("offline_write_batch", { statements });
+  });
 }
 
 export async function getFirst<T>(

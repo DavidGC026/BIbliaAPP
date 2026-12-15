@@ -47,8 +47,17 @@ export async function PUT(
     if (isNaN(idNum)) {
       return NextResponse.json({ error: "ID de nota inválido." }, { status: 400 })
     }
-    const { title, content, tags, notebookId } = await req.json()
-    const finalTitle = defaultNoteTitle(title)
+    const body = await req.json().catch(() => null)
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Contenido de nota inválido." }, { status: 400 })
+    }
+    const { title, content, tags, notebookId } = body
+    if ((title !== undefined && typeof title !== "string") ||
+        (content !== undefined && typeof content !== "string") ||
+        (tags !== undefined && typeof tags !== "string" && (!Array.isArray(tags) || tags.some((tag: unknown) => typeof tag !== "string")))) {
+      return NextResponse.json({ error: "Título, texto o etiquetas inválidos." }, { status: 400 })
+    }
+    const finalTitle = title === undefined ? undefined : defaultNoteTitle(title)
 
     // Verify ownership
     const existing = await getNotebookNote(idNum, session.userId)
@@ -59,7 +68,7 @@ export async function PUT(
     let targetNotebookId: number | undefined = undefined
     if (notebookId !== undefined) {
       const parsedNotebookId = Number(notebookId)
-      if (isNaN(parsedNotebookId)) {
+      if (!Number.isSafeInteger(parsedNotebookId) || parsedNotebookId <= 0) {
         return NextResponse.json({ error: "Libreta destino inválida." }, { status: 400 })
       }
       const targetNotebook = await getNotebook(parsedNotebookId, session.userId)
@@ -74,7 +83,7 @@ export async function PUT(
       tagsStr = Array.isArray(tags) ? JSON.stringify(tags) : String(tags)
     }
 
-    await updateNotebookNote(idNum, finalTitle, content ?? "", tagsStr, targetNotebookId)
+    await updateNotebookNote(idNum, finalTitle, content, tagsStr, targetNotebookId)
     return NextResponse.json({ ok: true })
   } catch (err) {
     return NextResponse.json(

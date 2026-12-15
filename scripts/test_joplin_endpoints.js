@@ -1,19 +1,9 @@
-const fs = require('fs');
+const joplinUrl = process.env.JOPLIN_API_URL;
+const joplinToken = process.env.JOPLIN_API_TOKEN;
 
-const envFile = fs.readFileSync('/home/david/proyectos/BibliaAPP/.env.local', 'utf-8');
-const env = {};
-envFile.split('\n').forEach(line => {
-  const match = line.match(/^\s*([\w.\-]+)\s*=\s*(.*)?\s*$/);
-  if (match) {
-    let value = match[2] ? match[2].trim() : '';
-    if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1);
-    if (value.startsWith("'") && value.endsWith("'")) value = value.slice(1, -1);
-    env[match[1]] = value;
-  }
-});
-
-const joplinUrl = env.JOPLIN_API_URL;
-const joplinToken = "aXRON7XS0LuHGHwoXSQsgu";
+if (!joplinUrl || !joplinToken) {
+  throw new Error("Set JOPLIN_API_URL and JOPLIN_API_TOKEN to test a Joplin instance.");
+}
 
 async function testEndpoint(path) {
   const headers = {
