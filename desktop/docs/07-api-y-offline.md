@@ -249,6 +249,12 @@ Desde 0.3.8, abrir **Notas & Estudio → Comentarios** activa la consulta direct
 
 Pruebas: `npm run check:reader` comprueba el flujo visual y las respuestas demoradas; `npm run check:study` ejecuta el almacenamiento real sobre SQLite temporal, bloquea los transportes remotos y recarga los repositorios antes de comprobar sus copias locales. `npm run check:downloads` comprueba la cola y su reanudación.
 
+## Búsqueda local en español · 0.4.4
+
+El módulo compartido `offline/bibleStore.ts` genera un patrón para SQLite
+con las variantes de cada letra. Los símbolos de búsqueda de SQLite se
+tratan como texto. La búsqueda funciona con las descargas existentes.
+
 ## Reparación de descargas con el lector abierto · 0.4.3
 
 Al reconectar, la aplicación consulta las referencias divididas para cada

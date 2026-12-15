@@ -57,6 +57,15 @@ guardadas requieren el cliente actualizado y una conexión para recuperar
 las partes que faltaban. Un servidor anterior que no reconoce `repair=1`
 deja la actualización pendiente.
 
+## Frases con y sin tilde
+
+En Android 4.5.4 y escritorio 0.4.4 se comparan las letras acentuadas y
+sus variantes sin tilde al buscar en SQLite. Se agrupan letras en el patrón
+`GLOB` enviado como parámetro. Los signos `*`, `?`, `[` y `]` se escapan
+como literales. La edición, el número de versículo, los límites de texto
+libre y las reglas de referencias se mantienen. La lectura y la copia usan
+el texto de la edición.
+
 ## Comprobación
 
 Desde la raíz, con Node 24 y las dependencias de desarrollo web instaladas,

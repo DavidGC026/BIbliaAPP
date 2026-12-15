@@ -69,7 +69,7 @@ chmod +x packaging/debian/build-deb.sh
 Artefacto:
 
 ```text
-src-tauri/target/release/bundle/deb/BibliaAPP_0.4.3_amd64.deb
+src-tauri/target/release/bundle/deb/BibliaAPP_0.4.4_amd64.deb
 ```
 
 (ruta exacta puede variar según versión de Tauri)

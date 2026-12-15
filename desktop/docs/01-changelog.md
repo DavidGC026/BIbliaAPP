@@ -4,6 +4,10 @@ Registro cronológico de cambios en `desktop/`. Lo más reciente arriba.
 
 ---
 
+## 2026-12-15 — 0.4.4
+
+- El buscador de descargas admite frases con o sin tilde, mayúsculas y diéresis. El resultado y la copia conservan la escritura de la edición. Los signos que se teclean se buscan literalmente.
+
 ## 2026-12-15 — 0.4.3
 
 - Al recuperar la conexión, el lector actualiza el pasaje abierto en cuanto se guarda la reparación en SQLite. Se mantienen la selección y los datos personales.

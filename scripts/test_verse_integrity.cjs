@@ -269,6 +269,35 @@ for (const platform of ['mobile', 'desktop/src']) {
     assert.equal(await store.isBibleDownloaded(149), false);
   });
 
+  test(platform + ' · frases en español y signos literales en la descarga', { skip }, async t => {
+    const { store, repo, sqlite, calls, setIsOnline } = await client(t, dir);
+    await store.cacheBibleCatalog(catalog);
+    await store.downloadBible(149);
+    setIsOnline(false);
+    const original = 'Entre tanto que tenéis la luz, creed en la luz. SEÑOR, pingüino y árbol.';
+    const put = sqlite.prepare('INSERT OR REPLACE INTO verses VALUES(149,43,12,?,?,?)');
+    put.run(36, 20001, original);
+    put.run(37, 20002, 'Palabras sin acento en esta frase.');
+    put.run(38, 20003, 'Signos [a-z] *? %_ ! y una comilla simple.');
+    sqlite.prepare('UPDATE books SET book_name = ? WHERE bible_id = 149 AND book_id = 43').run('Génesis');
+    for (const q of ['Entre tanto que teneis la luz', 'TENÉIS LA LUZ', 'tene\u0301is la luz',
+      'señor, pinguino', 'SENOR, PINGÜINO', 'arbol']) {
+      const result = await repo.repoSearchVerses(149, q);
+      assert.deepEqual(result.verses.map(v => v.text), [original], q);
+    }
+    assert.equal((await repo.repoSearchVerses(149, 'SIN ACÉNTO')).verses[0].verse, 37);
+    assert.ok((await repo.repoSearchVerses(149, 'GENESIS')).verses.some(v => v.id === 20001));
+    assert.equal((await repo.repoSearchVerses(149, 'UNICO')).hasMore, true);
+    for (const q of ['[a-z]', '*?', '%_', '_ !', '[a', 'z]']) {
+      assert.deepEqual((await repo.repoSearchVerses(149, q)).verses.map(v => v.verse), [38], q);
+    }
+    for (const q of ['[*]', '??', '**', '[a-z]*', "' OR 1=1 --"]) {
+      assert.equal((await repo.repoSearchVerses(149, q)).verses.length, 0, q);
+    }
+    assert.equal(sqlite.prepare('SELECT text FROM verses WHERE id = 20001').get().text, original);
+    assert.deepEqual(calls, []);
+  });
+
   test(platform + ' · contador sin red, catálogo inicial y revocación de permiso', { skip }, async t => {
     const { store, repo, sqlite, repair, calls, setIsOnline, api } = await client(t, dir);
     setIsOnline(false);

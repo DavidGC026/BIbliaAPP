@@ -4,6 +4,13 @@ Mejoras móviles (julio 2026) para que descargar Biblias y contenido de estudio 
 
 ---
 
+## Búsqueda sin conexión en 4.5.4
+
+En una descarga de RVR1960, desconectar la red y buscar «Entre tanto que
+teneis la luz». Debe aparecer Juan 12:36 completo con la tilde en «tenéis».
+Probar también «TENÉIS LA LUZ» y comprobar el texto al copiarlo. La
+comparación se hace al buscar, sin modificar la descarga.
+
 ## Visibilidad
 
 Antes, las descargas estaban principalmente en **Perfil → Descargas offline**.

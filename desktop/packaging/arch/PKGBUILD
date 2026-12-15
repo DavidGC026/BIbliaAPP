@@ -2,7 +2,7 @@
 # Uso: cd desktop/packaging/arch && makepkg -si
 
 pkgname=bibliaapp-desktop
-pkgver=0.4.3
+pkgver=0.4.4
 pkgrel=1
 
 
