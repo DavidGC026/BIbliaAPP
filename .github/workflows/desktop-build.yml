@@ -49,8 +49,19 @@ jobs:
       - name: Install Linux system deps
         if: matrix.platform == 'linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          # Todas las bibliotecas de Tauri se encuentran en Ubuntu. Conservar
+          # el espejo y la firma de la imagen sin consultar fuentes adicionales.
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [[ ! -s "$sources" ]]; then sources=/etc/apt/sources.list; fi
+          test -s "$sources"
+          apt_opts=(
+            -o "Dir::Etc::sourcelist=$sources"
+            -o "Dir::Etc::sourceparts=-"
+            -o "APT::Get::List-Cleanup=false"
+            -o "Acquire::Retries=3"
+          )
+          sudo apt-get "${apt_opts[@]}" update
+          sudo apt-get "${apt_opts[@]}" install -y \
             libwebkit2gtk-4.1-dev \
             build-essential \
             curl wget file \

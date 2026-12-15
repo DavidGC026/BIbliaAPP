@@ -8,6 +8,7 @@ Registro cronológico de cambios en `desktop/`. Lo más reciente arriba.
 
 - Al recuperar la conexión, el lector actualiza el pasaje abierto en cuanto se guarda la reparación en SQLite. Se mantienen la selección y los datos personales.
 - Las pruebas cubren una lectura que termina tarde, el cambio de edición y una reparación interrumpida.
+- En GitHub Actions, la compilación para Linux obtiene las bibliotecas de Tauri de los repositorios de Ubuntu de la imagen. Se evita que un fallo HTTP de un proveedor ajeno interrumpa los instaladores.
 
 ## 2026-12-15 — 0.4.2
 

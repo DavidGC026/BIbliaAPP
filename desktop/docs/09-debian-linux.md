@@ -6,6 +6,13 @@ Guía para compilar e instalar BibliaAPP Desktop en **Debian**, **Ubuntu** y der
 
 ## 1. Dependencias de compilación
 
+En [GitHub Actions](../../.github/workflows/desktop-build.yml) el trabajo de
+Linux usa Ubuntu 24.04 y Node.js 24. Las dos llamadas a APT usan las fuentes
+de Ubuntu de la imagen y conservan la verificación de firmas. Los ajustes
+se aplican solo a esos comandos. Para comprobarlo, revisar el paso
+**Install Linux system deps** y los archivos `desktop-linux` y `pacman-x86_64`
+al finalizar la compilación.
+
 ```bash
 sudo apt update
 sudo apt install -y \
@@ -31,7 +38,7 @@ Verifica:
 
 ```bash
 pkg-config --exists webkit2gtk-4.1 && echo OK
-node --version   # 20+
+node --version   # 24
 ```
 
 ---
@@ -39,8 +46,10 @@ node --version   # 20+
 ## 2. Desarrollo
 
 ```bash
+npm ci
 cd desktop
-npm install
+npm ci
+npm run icons
 npm run tauri dev
 ```
 
@@ -49,8 +58,9 @@ npm run tauri dev
 ## 3. Compilar `.deb`
 
 ```bash
+npm ci
 cd desktop
-npm install
+npm ci
 chmod +x packaging/debian/build-deb.sh
 ./packaging/debian/build-deb.sh
 # o: npm run pack:deb
@@ -59,7 +69,7 @@ chmod +x packaging/debian/build-deb.sh
 Artefacto:
 
 ```text
-src-tauri/target/release/bundle/deb/BibliaAPP_0.3.3_amd64.deb
+src-tauri/target/release/bundle/deb/BibliaAPP_0.4.3_amd64.deb
 ```
 
 (ruta exacta puede variar según versión de Tauri)
@@ -89,10 +99,5 @@ Ejecutar: `bibliaapp-desktop` desde el menú de aplicaciones o terminal.
 
 ## 6. Windows
 
-Pendiente. Requiere WebView2 + Visual Studio Build Tools en un runner Windows:
-
-```bash
-npm run tauri build -- --bundles msi,nsis
-```
-
-Ver [PLAN.md](../PLAN.md) fase 4.
+GitHub Actions también genera MSI y EXE en Windows x64.
+Ver [Windows](11-windows.md) para los requisitos y las pruebas.

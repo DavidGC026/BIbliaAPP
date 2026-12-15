@@ -8,20 +8,20 @@ Empaquetado de BibliaAPP Desktop para **Windows 10/11** (x64).
 
 1. [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) (incluido en Windows 11; instalar en Windows 10 si falta)
 2. [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) con **Desktop development with C++**
-3. Node.js 20+ y Rust (`rustup`)
+3. Node.js 24 y Rust (`rustup`)
 
 ```powershell
+npm ci
 cd desktop
-npm install
-npm run icons
+npm ci
 npm run pack:win
 ```
 
 Artefactos en:
 
 ```text
-src-tauri\target\release\bundle\msi\BibliaAPP_0.3.3_x64_en-US.msi
-src-tauri\target\release\bundle\nsis\BibliaAPP_0.3.3_x64-setup.exe
+src-tauri\target\release\bundle\msi\BibliaAPP_0.4.3_x64_en-US.msi
+src-tauri\target\release\bundle\nsis\BibliaAPP_0.4.3_x64-setup.exe
 ```
 
 ---
@@ -38,16 +38,13 @@ src-tauri\target\release\bundle\nsis\BibliaAPP_0.3.3_x64-setup.exe
 
 ## CI (GitHub Actions)
 
-El workflow [`.github/workflows/desktop-build.yml`](../../.github/workflows/desktop-build.yml) compila en `windows-latest` al pushear cambios en `desktop/` o al crear un tag `desktop-v*`.
+El [flujo de escritorio](../../.github/workflows/desktop-build.yml) ejecuta
+las pruebas y compila en `windows-latest`. Al terminar la compilación de
+`main`, descargar **desktop-windows** desde la ejecución de GitHub Actions.
+El ZIP incluye el instalador MSI y el EXE de NSIS para instalar a mano.
 
-Para publicar release:
-
-```bash
-git tag desktop-v0.3.3
-git push origin desktop-v0.3.3
-```
-
-Los instaladores aparecen como **draft release** en GitHub. Opcionalmente súbelos también a `https://biblia2.dvguzman.com/desktop/releases/` para el auto-updater.
+Las etiquetas `desktop-v*` crean un borrador de publicación. La actualización
+automática requiere un paquete con firma de Tauri y un manifiesto válido.
 
 ---
 
@@ -68,7 +65,7 @@ Configurado en `tauri.conf.json` → endpoint `latest.json`. Plataforma Windows:
 ```json
 "windows-x86_64": {
   "signature": "…",
-      "url": "https://…/BibliaAPP_0.3.3_x64-setup.nsis.zip"
+      "url": "https://…/BibliaAPP_0.4.3_x64-setup.nsis.zip"
 }
 ```
 

@@ -24,7 +24,7 @@ Verifica:
 ```bash
 pkg-config --exists webkit2gtk-4.1 && echo OK
 rustc --version
-node --version   # 20+
+node --version   # 24
 ```
 
 ---
@@ -32,8 +32,10 @@ node --version   # 20+
 ## 2. Desarrollo (`tauri dev`)
 
 ```bash
+npm ci
 cd desktop
-npm install
+npm ci
+npm run icons
 npm run tauri dev
 ```
 
@@ -44,15 +46,17 @@ Requisito: sesión gráfica (Wayland o X11) para la ventana WebKitGTK.
 ## 3. Compilar AppImage (recomendado en Arch)
 
 ```bash
+npm ci
 cd desktop
-npm install
+npm ci
+npm run icons
 npm run build:arch
 ```
 
 Equivale a `npm run tauri build`. El artefacto queda en:
 
 ```text
-src-tauri/target/release/bundle/appimage/BibliaAPP_0.3.4_amd64.AppImage
+src-tauri/target/release/bundle/appimage/BibliaAPP_0.4.3_amd64.AppImage
 ```
 
 Ejecutar sin instalar:
@@ -118,7 +122,7 @@ En **Biblia** hay tres pestañas:
 ```bash
 cd desktop
 npm run pack:arch
-sudo pacman -U packaging/arch/bibliaapp-desktop-0.3.4-1-x86_64.pkg.tar.zst
+sudo pacman -U packaging/arch/bibliaapp-desktop-0.4.3-1-x86_64.pkg.tar.zst
 ```
 
 O paso a paso:

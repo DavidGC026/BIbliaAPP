@@ -2,7 +2,7 @@
 
 Cliente de escritorio (Tauri v2 + React) para congregaciones. Consume la API REST de BibliaAPP; no accede directamente a MariaDB.
 
-**Versión actual:** `0.3.5`
+**Versión actual** · [Paquete de escritorio](../package.json) · [Cambios por versión](01-changelog.md)
 **Backend por defecto:** `https://biblia2.dvguzman.com`
 
 ---

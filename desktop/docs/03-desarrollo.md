@@ -4,7 +4,7 @@
 
 | Herramienta | Versión                            |
 | ----------- | ---------------------------------- |
-| Node.js     | 20+                                |
+| Node.js     | 24                                |
 | Rust        | via [rustup.rs](https://rustup.rs) |
 
 ### Arch Linux
@@ -30,8 +30,11 @@ WebView2 + [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual
 ## Instalación del proyecto
 
 ```bash
+npm ci
 cd desktop
-npm install
+npm ci
+npm run icons
+npm run check
 ```
 
 ---
@@ -123,9 +126,9 @@ Tras `npm run build:arch`:
 ```text
 src-tauri/target/release/bibliaapp-desktop          # binario
 src-tauri/target/release/bundle/appimage/
-  BibliaAPP_0.3.3_amd64.AppImage
+  BibliaAPP_0.4.3_amd64.AppImage
 packaging/arch/
-  bibliaapp-desktop-0.3.3-1-x86_64.pkg.tar.zst      # npm run pack:arch
+  bibliaapp-desktop-0.4.3-1-x86_64.pkg.tar.zst      # npm run pack:arch
 ```
 
 ---
