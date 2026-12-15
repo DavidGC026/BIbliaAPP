@@ -14,7 +14,7 @@ async function main() {
   const bridgePath = path.join(temporary, 'sqlite.py');
   fs.writeFileSync(bridgePath, `
 import json, sqlite3, sys
-request = json.load(sys.stdin)
+request = json.load(sys.stdin.buffer)
 db = sqlite3.connect(sys.argv[1])
 db.row_factory = sqlite3.Row
 if request['method'] == 'batch':
@@ -83,7 +83,7 @@ print(json.dumps(result))
       stdin: {
         contents: `export * from './src/lib/studyRepository'; export * from './src/lib/study';
           export * from './src/lib/offline/chapterStudyStore'; export * from './src/lib/network';
-          export * from '../mobile/lib/commentaryText'; export * from '../mobile/lib/studyPresentation';
+          export * from './src/lib/commentaryText'; export * from './src/lib/studyPresentation';
           export * from './src/lib/offline/chapterStudyDownload';
           export * as offlineRepo from './src/lib/repo'; export * as db from './src/lib/offline/db';
           export * as bibles from './src/lib/offline/bibleStore';`,

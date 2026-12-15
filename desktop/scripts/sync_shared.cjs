@@ -100,6 +100,8 @@ const offlineFiles = [
   "offline/chapterStudyDownload.ts",
   "offlineDownloadManager.ts",
   "study.ts",
+  "commentaryText.ts",
+  "studyPresentation.ts",
   "studyRepository.ts",
   "groupInvite.ts",
 ];
@@ -173,8 +175,6 @@ const studyTest = fs
     "utf8",
   )
   .replaceAll("'./lib/", "'./src/lib/")
-  .replace("'./src/lib/commentaryText'", "'../mobile/lib/commentaryText'")
-  .replace("'./src/lib/studyPresentation'", "'../mobile/lib/studyPresentation'")
   .replace(
     "export * from './src/lib/offline/chapterStudyDownload';",
     `export * from './src/lib/offline/chapterStudyDownload';

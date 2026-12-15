@@ -10,6 +10,7 @@ Registro cronológico de cambios en `desktop/`. Lo más reciente arriba.
 - La búsqueda distingue la edición activa y admite capítulos completos, rangos y enlaces. Se descartan resultados tardíos de otra consulta.
 - El reproductor conserva el versículo al reintentar y deja accesibles los controles de selección. Muestra el progreso y la voz de respaldo.
 - Las versiones npm, Cargo, Tauri y Arch coinciden. La preparación de iconos usa Node en Linux y Windows. La compilación de una rama genera artefactos para probar. Solo las etiquetas `desktop-v*` solicitan un borrador de publicación.
+- Las pruebas de estudio y descargas leen UTF-8 en los puentes SQLite de Windows y Linux. La copia de escritorio incluye las funciones de comentarios y presentación que usa la prueba aunque el repositorio móvil esté separado.
 - Formatos manuales para Linux x86_64 disponibles en la entrega local de producción mediante Debian, AppImage y Arch. El manifiesto de actualización automática requiere una publicación firmada.
 
 ## 2026-10-30 — release 0.4.1: sesión, audio y dependencias
