@@ -140,8 +140,8 @@ const downloadTest = fs
     "const bundle = path.join(temporary, 'downloads.cjs');\n  const tauri = path.join(temporary, 'tauri.cjs');",
   )
   .replace(
-    "    exports.close = () => worker.stdin.end();",
-    `    exports.close = () => worker.stdin.end();
+    "    exports.openDatabaseAsync = async () => db;",
+    `    exports.openDatabaseAsync = async () => db;
     exports.load = async () => ({ execute: db.runAsync, select: db.getAllAsync });
     exports.writeBatch = statements => db.withTransactionAsync(async () => {
       for (const { sql, params } of statements) await db.runAsync(sql, params);
@@ -162,6 +162,9 @@ const downloadTest = fs
     "[/^react-native$/, react]",
     "[/^@\\/lib\\/offline\\/downloadRuntime$/, react]",
   );
+if (!downloadTest.includes("exports.load =") || !downloadTest.includes("exports.writeBatch =")) {
+  throw new Error("Revisar la adaptación del puente de SQLite para las pruebas de escritorio");
+}
 writeChanged(
   path.join(root, "desktop/scripts/test_offline_downloads.cjs"),
   "// Adaptado con npm run sync:shared; fuente: mobile/scripts/test_offline_downloads.cjs\n" +
