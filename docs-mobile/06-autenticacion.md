@@ -60,6 +60,22 @@ Al regresar a primer plano y cada cinco minutos mientras está activa, la app re
 3. Obtener perfil completo antes de finalizar.
 4. Google usa el mismo controlador. Si falla la carga inicial del perfil, se conserva el token para reintentar y se informa del error.
 
+### Regreso de Google en Android
+
+Al tocar **Continuar con Google**, el navegador abre la selección de cuenta. Android comunica la respuesta al navegador de autenticación y a Expo Router. En 4.7.0, la navegación interpretaba la respuesta como una página llamada `auth/google` y mostraba «Oops!» hasta que el formulario terminaba de guardar la sesión.
+
+A partir de 4.7.1, [`+native-intent.ts`](../mobile/app/+native-intent.ts) devuelve `null` para los dos destinos de autenticación registrados. Así, Expo Router deja la pantalla actual en su sitio y no añade los parámetros de la respuesta al historial. [`googleRedirect.ts`](../mobile/lib/googleRedirect.ts) define los dos destinos que coinciden con el servidor, `bibliaapp://auth/google` y `bibliaapp-internal://auth/google`. El reconocimiento exige el destino completo. Las invitaciones y las demás rutas siguen su curso habitual.
+
+[`googleAuth.ts`](../mobile/lib/googleAuth.ts) solo acepta el regreso de la variante que abrió el flujo. El control de sesión espera el perfil y después el formulario abre Inicio o retoma la invitación de grupo. Si se cancela o falla el acceso, se conserva el formulario para reintentar. Un enlace recibido sin una operación en curso no inicia una sesión por sí solo.
+
+Para comprobarlo, ejecuta `npm run check:auth` en `mobile/`. En un emulador abre la pantalla de acceso y envía un retorno ficticio con la app abierta.
+
+```sh
+adb shell am start -W -a android.intent.action.VIEW -d 'bibliaapp-internal://auth/google?error=prueba' com.bibliaapp.mobile
+```
+
+El formulario debe permanecer visible. Repite con `bibliaapp://auth/google`. Comprueba también una ruta inexistente, que debe seguir mostrando el aviso. Para probar el acceso completo con una cuenta, usa el botón y comprueba que al pulsar Atrás no reaparece el aviso ni el formulario de acceso.
+
 ### Logout (`app/(tabs)/profile.tsx`)
 
 1. Capturar la credencial saliente para POST logout y desvincular push.
